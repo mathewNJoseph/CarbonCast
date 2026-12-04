@@ -28,3 +28,18 @@ def test_rejects_a_file_without_a_leading_datetime_column(tmp_path):
     (tmp_path / "X" / "X_168hr_forecasts_DA.csv").write_text("time,a\n")
     with pytest.raises(ValueError, match="datetime"):
         region_config({}, "X", data_dir=str(tmp_path))
+
+
+def test_eps_and_solvers_override_only_this_runs_concordance(tmp_path):
+    (tmp_path / "SRP").mkdir()
+    (tmp_path / "SRP" / "SRP_168hr_forecasts_DA.csv").write_text("datetime,w1\n")
+    with open(os.path.join(REPO, "src", "secondTierConfig.json")) as f:
+        base = json5.load(f)
+    before = dict(base["CONCORDANCE"])
+    config = region_config(base, "SRP", data_dir=str(tmp_path), eps=[1.0, 0.25, 0.5], solvers=["slsqp_output"])
+    assert config["CONCORDANCE"]["EPS"] == [1.0, 0.25, 0.5]
+    assert config["CONCORDANCE"]["SOLVERS"] == ["slsqp_output"]
+    assert config["CONCORDANCE"]["TAU"] == before["TAU"]
+    assert base["CONCORDANCE"] == before  # base untouched
+    with pytest.raises(ValueError, match="eps"):
+        region_config(base, "SRP", data_dir=str(tmp_path), eps=[-0.1])
