@@ -35,19 +35,36 @@
    
 
     "TRAIN_TEST_PERIOD": {
+        // The upstream main branch's (paper's) schedule moved to 2021-2023: train on 2021, forecast six months,
+        // then retrain on everything from 2021-01-01 up to the next six months, through H2 2023. Rows
+        // [DATASET_START, DATASET_LIMITER) of the hourly data, which starts 2019-01-01 (row 17544 is 2021-01-01).
         "PERIOD_0": {
-            // Train on 2019-2021, Test on 2022. Rows [DATASET_START, DATASET_LIMITER) of the hourly data.
-            "DATASET_START": 0,
-            "DATASET_LIMITER": 35064,
-            "OUT_FILE_SUFFIX": "2022",
-            "NUM_TEST_DAYS": 365
+            // Train Jan - Dec 2021, Test Jan - Jun 2022
+            "DATASET_START": 17544,
+            "DATASET_LIMITER": 30648,
+            "OUT_FILE_SUFFIX": "h1_2022",
+            "NUM_TEST_DAYS": 181
         },
         "PERIOD_1": {
-            // Train on 2020-2022, Test on 2023: three training years, as in PERIOD_0
-            "DATASET_START": 8760,
+            // Train Jan 2021 - Jun 2022, Test Jul - Dec 2022
+            "DATASET_START": 17544,
+            "DATASET_LIMITER": 35064,
+            "OUT_FILE_SUFFIX": "h2_2022",
+            "NUM_TEST_DAYS": 184
+        },
+        "PERIOD_2": {
+            // Train Jan 2021 - Dec 2022, Test Jan - Jun 2023
+            "DATASET_START": 17544,
+            "DATASET_LIMITER": 39408,
+            "OUT_FILE_SUFFIX": "h1_2023",
+            "NUM_TEST_DAYS": 181
+        },
+        "PERIOD_3": {
+            // Train Jan 2021 - Jun 2023, Test Jul - Dec 2023
+            "DATASET_START": 17544,
             "DATASET_LIMITER": 43824,
-            "OUT_FILE_SUFFIX": "2023",
-            "NUM_TEST_DAYS": 365
+            "OUT_FILE_SUFFIX": "h2_2023",
+            "NUM_TEST_DAYS": 184
         }
     },
 
@@ -67,7 +84,7 @@
     },
 
     "FIRST_TIER_ANN_MODEL_HYPERPARAMS": {
-        "EPOCH": 10,
+        "EPOCH": 100,     // as in upstream main; EarlyStopping (patience 10) ends training sooner
         "BATCH_SIZE": [10],
         "ACTIVATION_FUNC": "relu",
         "LOSS_FUNC": "mse",

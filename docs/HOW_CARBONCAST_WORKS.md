@@ -32,10 +32,11 @@ second tier then *learns* to predict CI, with the source forecasts as input feat
   - Coal, gas, nuclear and oil get **no weather at all**: they are purely autoregressive, plus calendar.
   - A source never sees the other sources or demand.
 - **Output:** the next 24 h of that source.
-- **Training:** windows sliding by 1 hour, always with real history as input. A `ModelCheckpoint` on the last 30 days'
-  validation loss picks the model (`NUM_VAL_DAYS: 30`).
-- **Periods** (`TRAIN_TEST_PERIOD`): `PERIOD_0` trains on 2019–2021 and forecasts 2022; `PERIOD_1` trains on 2020–2022
-  and forecasts 2023 (three training years each, rows `[DATASET_START, DATASET_LIMITER)`). Both sets of forecasts are out of sample.
+- **Training:** windows sliding by 1 hour, always with real history as input. Up to 100 epochs, stopped early after 10
+  without improvement; a `ModelCheckpoint` on the last 30 days' validation loss picks the model (`NUM_VAL_DAYS: 30`).
+- **Periods** (`TRAIN_TEST_PERIOD`): the upstream `main` branch's schedule (the paper's), moved to 2021–2023. Tier 1
+  trains on 2021 and forecasts H1 2022, then retrains every six months on everything from 2021-01-01 up to the next
+  half-year, through H2 2023: four periods, each out of sample, rows `[DATASET_START, DATASET_LIMITER)`.
 - **168 h forecast:** each day, the 24 h model is chained 7 times with its own predictions fed back in
   (`getDayAheadForecasts`, `:668-712`), then the next day restarts from actual data (section 4). For CISO, the
   published day-ahead solar/wind forecasts replace day 1 when available (`PARTIAL_FORECAST_AVAILABILITY_LIST`).
