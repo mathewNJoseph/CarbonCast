@@ -43,6 +43,11 @@ the same 168 hours LiteCast does.
   BE (config lists coal; LiteCast has none, Belgium's last coal plant closed in 2016), FPL (LiteCast has oil at
   0.00%, the config does not), SRP (config lists oil; LiteCast has none), MISO (above). BE, FPL and SRP are kept
   with LiteCast's sources.
+- **Concordance CarbonCast (decided 2026-12-12).** Tier 2 is the concordance version: the base
+  `secondTierConfig.json`'s `CONCORDANCE` settings unchanged (solvers `slsqp_output`, `switching_output`,
+  `switching_all`; eps 0 to 0.25), as in the tier-2 concordance runs. Each date saves the baseline and every
+  variant with the concordance summary; the forecast compared with LiteCast is the variant chosen on validation
+  (`chosen_on_val`), the rule those runs used, with the baseline kept alongside.
 - **Day-ahead solar and wind forecasts: off for now.** The 20 European regions and CISO are configured to replace
   tier 1's first 24 hours of solar and wind with the grid operator's day-ahead forecast
   (`PARTIAL_FORECAST_AVAILABILITY_LIST`, `PARTIAL_FORECAST_HOURS` = 24): ENTSO-E for Europe, CAISO OASIS for
@@ -104,7 +109,8 @@ This is the input history for every date's tier 2. It runs once and is reused. 4
 ### Step 2, per region R and date D: retrain and forecast
 
 1. **Tier 1 at D.** Generate a one-period tier-1 config: `DATASET_START` = 17,544 (2021-01-01),
-   `DATASET_LIMITER` = the row of D 00:00, `NUM_TEST_DAYS` = 1. Its validation days come from the end of the
+   `DATASET_LIMITER` = the row of D 00:00 + 24 (tier 1 forecasts from the last `NUM_TEST_DAYS` of the rows it
+   reads, so the period ends after D's 24 hours), `NUM_TEST_DAYS` = 1. Its validation days come from the end of the
    training range, before D. Train every source and forecast D's 168 hours.
 2. **Tier 2 at D.** Build tier 2's input as Step 1's history for every day from 2022-01-01 to D-1, plus tier 1's
    fresh forecast from (1) as the one test day, D. Train tier 2 on the history days (its 90 validation days are the
