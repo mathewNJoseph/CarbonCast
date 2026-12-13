@@ -17,7 +17,8 @@ dates/<REGION>/<YYYYMMDD>/<REGION>_<YYYYMMDD>_ci_forecast.csv
   00:00 UTC. gCO2/kWh, direct emissions.
 - **Actuals:** LiteCast's own `carbon_intensity` (`CarbonCast-SARIMAX-mat/data/<R>/mathew_recalculated/`), so both
   models are scored against the same values.
-- **Which forecast:** tier 2 is the concordance version, SLSQP on the output layer at eps 0, 0.05 and 0.25. The
+- **Which forecast:** tier 2 is the concordance version, SLSQP on the output layer at eps 0, 0.005, 0.01, 0.02,
+  0.05, 0.1 and 0.25. The
   file holds the variant chosen on the 90 validation days before D, named in `chosen_variant.txt`. Every variant's
   forecast (`<R>_direct_168hr_CI_forecasts_<variant>_0.csv`, the baseline included) and the concordance summary
   (`..._concordance_summary_0.csv`) are in the same folder.

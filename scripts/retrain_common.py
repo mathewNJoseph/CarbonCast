@@ -14,10 +14,9 @@ DATA_START = pd.Timestamp("2019-01-01")
 TIER1_TRAIN_START = pd.Timestamp("2021-01-01")
 TIER2_TRAIN_START = pd.Timestamp("2022-01-01")
 TIER2_VAL_DAYS = 90
-# The concordance version of tier 2: SLSQP on the output layer only, at three eps (decided 2026-12-13). The
-# forecast compared with LiteCast is the variant chosen on validation among these.
+# The concordance version of tier 2: SLSQP on the output layer only (decided 2026-12-13), over the base tier 2
+# config's eps grid. The forecast compared with LiteCast is the variant chosen on validation.
 CONCORDANCE_SOLVERS = ["slsqp_output"]
-CONCORDANCE_EPS = [0, 0.05, 0.25]
 HORIZON_HOURS = 168
 # The data ends 2024-01-03 23:00, so the last forecast whose 168 hours all have actuals starts on 2023-12-27.
 LAST_DATE = pd.Timestamp("2023-12-27")

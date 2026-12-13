@@ -14,7 +14,7 @@ import os
 import pandas as pd
 
 from make_region_config import region_config
-from retrain_common import CONCORDANCE_EPS, CONCORDANCE_SOLVERS, TIER1_TRAIN_START, row_of
+from retrain_common import CONCORDANCE_SOLVERS, TIER1_TRAIN_START, row_of
 
 
 def history_periods(base1: dict) -> dict:
@@ -58,11 +58,10 @@ def tier1_config(base1: dict, region: str, sources: list, inputs_dir: str, out_d
 def tier2_config(base2: dict, region: str, data_dir: str, out_dir: str, num_val_days: int,
                  num_test_days: int) -> dict:
     """The base tier 2 config as the concordance version of CarbonCast: the baseline plus SLSQP on the output layer
-    at CONCORDANCE_EPS (the base config's other CONCORDANCE settings unchanged), reading
+    over the base config's eps grid (its other CONCORDANCE settings unchanged), reading
     data_dir/<R>/<R>_direct_emissions.csv and <R>_168hr_forecasts_DA.csv and writing forecasts and models under
     out_dir."""
-    config = copy.deepcopy(region_config(base2, region, data_dir=data_dir, eps=CONCORDANCE_EPS,
-                                         solvers=CONCORDANCE_SOLVERS))
+    config = copy.deepcopy(region_config(base2, region, data_dir=data_dir, solvers=CONCORDANCE_SOLVERS))
     config[region]["DIRECT_CEF_OUT_FILE_NAME_PREFIX"] = os.path.join(
         out_dir, "CI_forecast_data", region, f"{region}_direct_168hr_CI_forecasts")
     config["DIRECT_SAVED_MODEL_LOCATION"] = os.path.join(out_dir, "saved_second_tier_models", "direct") + "/"
