@@ -9,7 +9,7 @@ the same 168 hours LiteCast does.
 
 ## Goals
 
-- For each chosen date D and each of 43 of LiteCast's 44 evaluation regions (all but PACW), a CarbonCast
+- For each chosen date D and each of 42 of LiteCast's 44 evaluation regions (all but PACW and MISO), a CarbonCast
   carbon-intensity forecast for D 00:00 UTC to D+7d, made only from data before D. Both tiers are retrained at D.
 - Scored against the same actual carbon intensity LiteCast is scored against.
 - Built up in three steps: 1 date, then 5, then 30 (Dates).
@@ -34,7 +34,23 @@ the same 168 hours LiteCast does.
   does not get LiteCast's 3-week window.
 - **Start times:** midnight only (00:00 UTC), one forecast per date.
 - **Regions:** LiteCast's 44 evaluation regions (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/regions.txt`)
-  except PACW, whose generation data starts 2021-12-01 (decided 2026-12-12: dropped for now). 43 regions.
+  except PACW and MISO (decided 2026-12-12, both dropped for now). 42 regions.
+  - PACW: its generation data starts 2021-12-01, so tier 1 has no 2021 to train on.
+  - MISO: CarbonCast's config lists oil and not nuclear, while LiteCast's data has nuclear at 14.7% of 2021-2023
+    generation and no oil. Left out until its source list is sorted out.
+- **Sources:** each region's tier-1 sources come from the columns of LiteCast's file, not from
+  `firstTierConfig.json`. They differ for four regions (shares of 2021-2023 generation in LiteCast's data):
+  BE (config lists coal; LiteCast has none, Belgium's last coal plant closed in 2016), FPL (LiteCast has oil at
+  0.00%, the config does not), SRP (config lists oil; LiteCast has none), MISO (above). BE, FPL and SRP are kept
+  with LiteCast's sources.
+- **Day-ahead solar and wind forecasts: off for now.** The 20 European regions and CISO are configured to replace
+  tier 1's first 24 hours of solar and wind with the grid operator's day-ahead forecast
+  (`PARTIAL_FORECAST_AVAILABILITY_LIST`, `PARTIAL_FORECAST_HOURS` = 24): ENTSO-E for Europe, CAISO OASIS for
+  CISO. We do not have them yet: ENTSO-E API access was requested on 2026-12-12 (about 3 business days), and the
+  fork's hard-coded ENTSO-E key belongs to upstream and is not to be used. Until then every region runs with these
+  flags at 0, as LiteCast also has no such forecasts. Adding them later means downloading 2021-2023 with
+  `src/entsoeSolarWindForecastParser.py` and `src/cisoSolarWindForecastParser.py` (CAISO needs no key), checking
+  coverage per region, and rerunning the affected regions.
 - **Dates:** LiteCast's existing evaluation starts at midnight first, then the every-hour run's days (Dates).
 - **Approach:** retrain both tiers at D. Tier 2 learns from tier-1 forecasts made by the standard six-month
   schedule (Approaches, option 1).
@@ -64,15 +80,15 @@ All inputs are prepared once per region and stored on the `spatial-rook` PVC.
 
 - **Generation and carbon intensity:** LiteCast's own file,
   `CarbonCast-SARIMAX-mat/data/<R>/mathew_recalculated/<R>_recalculated_2022_2023.csv`. Despite its name, it holds
-  hourly carbon intensity and each source's generation from 2019-01-01 to 2024-01-03 for all 43 regions (PACW's
-  starts 2021-12-01, which is why it is dropped). Convert it to the layout tier 1 reads (`<R>_clean.csv`: `UTC time` then one column
+  hourly carbon intensity and each source's generation from 2019-01-01 to 2024-01-03 for all 42 regions (PACW's
+  starts 2021-12-01, one reason it is dropped). Convert it to the layout tier 1 reads (`<R>_clean.csv`: `UTC time` then one column
   per source, as in `data/AECI/AECI_clean.csv`), and use its `carbon_intensity` column as tier 2's target and as
   the actuals for scoring. This is what keeps both models on the same actuals.
 - **Weather:** CarbonCast's aggregated weather layout, one block of 168 hourly rows per 00Z forecast day.
   - 2021: `weather-data` PVC, `retraining_archive/<R>/2021/<R>_aggregated_weather_data.csv` (made 2026-12-12; all
     365 days for every region, 2021-02-02 00Z built from the 06Z/18Z runs where NCAR's copy was missing, see
     `weather_download` `s3_download.py`).
-  - 2022-2023: `CarbonCast-SARIMAX-mat/data/<R>/weather_data/<R>_aggregated_weather_data.csv`, present for all 43.
+  - 2022-2023: `CarbonCast-SARIMAX-mat/data/<R>/weather_data/<R>_aggregated_weather_data.csv`, present for all 42.
   - Concatenate the day blocks in date order into one 2021-2023 file. Check: 1,095 blocks, each 168 rows, the
     block for day d starting at d 00:00.
 
@@ -83,7 +99,7 @@ train on 2021 and forecast every day of H1 2022, then retrain on 2021 to H1 2022
 through H2 2023. Output: one out-of-sample 168-hour source forecast per day from 2022-01-01 to 2023-12-31, in the
 layout tier 2 reads (`<R>_168hr_forecasts_DA.csv`), with the actual carbon intensity alongside.
 
-This is the input history for every date's tier 2. It runs once and is reused. 43 runs, one pod per region.
+This is the input history for every date's tier 2. It runs once and is reused. 42 runs, one pod per region.
 
 ### Step 2, per region R and date D: retrain and forecast
 
@@ -120,8 +136,8 @@ All at 00:00 UTC, one forecast per (region, date).
 Nautilus, namespace `cse239fall2025`, the fork's image built as for the tier-2 runs
 (`sarimax_concordance/carboncast_tier2`), outputs on `spatial-rook`.
 
-- Step 1: an Indexed Job, one pod per region (43).
-- Step 2: an Indexed Job, one pod per (region, date): 43 for the pilot, 215 for 5 dates, 1,290 for 30. Each pod
+- Step 1: an Indexed Job, one pod per region (42).
+- Step 2: an Indexed Job, one pod per (region, date): 42 for the pilot, 210 for 5 dates, 1,260 for 30. Each pod
   skips its work if its output already exists, so a re-applied Job resumes. More than 400 pods means several Jobs
   of at most 400, per Nautilus's rules.
 - Resources: 1 CPU / 2 GiB per pod (exempt from Nautilus's usage checks) unless the pilot shows training needs
@@ -152,7 +168,7 @@ this work; Step 2 saves the models so it can be added.
 ## Code
 
 Mostly new scripts around CarbonCast, not changes to its models: both tier configs already have an entry for all
-43 regions, and the tier-1 config already describes training periods as row ranges.
+42 regions, and the tier-1 config already describes training periods as row ranges.
 
 ### carboncast_fork: new scripts (`scripts/`)
 
@@ -191,7 +207,7 @@ Mostly new scripts around CarbonCast, not changes to its models: both tier confi
 
 ### sarimax_concordance: Nautilus
 
-- `k8s/carboncast_history_job.yaml`: Step 1, one pod per region (43).
+- `k8s/carboncast_history_job.yaml`: Step 1, one pod per region (42).
 - `k8s/carboncast_retrain_date_job.yaml`: Step 2, one pod per (region, date), the date list a setting; runs over
   400 pods split into several Jobs.
 - The image built as for the tier-2 runs, with the new scripts. Data stays on the `spatial-rook` PVC, not in the
