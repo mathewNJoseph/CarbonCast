@@ -108,6 +108,43 @@ def last_full_day(df):
     """The last day whose 23:00 hour is present in an hourly, sorted DataFrame."""
     return (df.index[-1] + pd.Timedelta(hours=1)).normalize() - pd.Timedelta(days=1)
 
+def cut_chunk(emissions_df, forecasts_df, dates, block_hours, prediction_hours, label="chunk"):
+    """The emissions and forecast rows of one chunk, cut so secondTierForecasts' row-count split lands on dates
+    (train_start, val_start, test_start, test_end): see modify_data_for_chunk. emissions_df is hourly and sorted;
+    forecasts_df is in file order. Returns the two frames, NUM_VAL_DAYS and NUM_TEST_DAYS."""
+    buffer_days = pd.Timedelta(days=(prediction_hours - 24) // 24)   # BUFFER_HOURS // 24
+
+    # A test period ending on day d needs actuals through d + buffer_days, and
+    # select_forecast_blocks needs one forecast block per day through d.
+    supported_end = min(last_full_day(emissions_df) - buffer_days,
+                        forecasts_df.index[::block_hours].max())
+    test_end = min(dates["test_end"], supported_end)
+    if test_end < dates["test_start"]:
+        raise ValueError(f"{label}: data ends too early for any test forecast: the first one, "
+                         f"starting {dates['test_start'].date()}, needs actuals through "
+                         f"{(dates['test_start'] + buffer_days).date()}")
+    if test_end < dates["test_end"]:
+        print(f"WARNING: {label}: data supports test forecasts starting up to {test_end.date()} "
+              f"only. The {(dates['test_end'] - test_end).days} forecasts starting "
+              f"{(test_end + pd.Timedelta(days=1)).date()}..{dates['test_end'].date()} are skipped. Restoring them "
+              f"needs actuals through {(dates['test_end'] + buffer_days).date()} and forecast blocks issued "
+              f"through {dates['test_end'].date()}.")
+
+    start_date = dates["train_start"]
+    end_date = test_end + buffer_days + pd.Timedelta(hours=23)
+    num_val_days = (dates["test_start"] - dates["val_start"]).days
+    num_test_days = (test_end - dates["test_start"]).days + 1
+
+    # Filter datasets by date range
+    emissions_chunk = emissions_df[start_date:end_date]
+    expected_hours = len(pd.date_range(start_date, end_date, freq="h"))
+    if len(emissions_chunk) != expected_hours:
+        raise ValueError(f"{label}: emissions have {len(emissions_chunk)} rows for {start_date} to {end_date}, "
+                         f"not one per hour ({expected_hours}); the row-count split needs every hour")
+    forecasts_chunk = select_forecast_blocks(forecasts_df, start_date, end_date, block_hours, prediction_hours)
+    
+    return emissions_chunk, forecasts_chunk, num_val_days, num_test_days
+
 def modify_data_for_chunk(chunk_type, region, config, cef):
     """
     Write the chunk's emissions and forecast files, cut so that
@@ -143,40 +180,13 @@ def modify_data_for_chunk(chunk_type, region, config, cef):
     # deliberately NOT sorted: see select_forecast_blocks.
     emissions_df = emissions_df.sort_index()
 
-    block_hours = config["MAX_PREDICTION_WINDOW_HOURS"]
-    prediction_hours = config["PREDICTION_WINDOW_HOURS"]
-    buffer_days = pd.Timedelta(days=(prediction_hours - 24) // 24)   # BUFFER_HOURS // 24
     dates = {k: pd.Timestamp(v) for k, v in CHUNKS[chunk_type].items()}
+    emissions_chunk, forecasts_chunk, num_val_days, num_test_days = cut_chunk(
+        emissions_df, forecasts_df, dates, config["MAX_PREDICTION_WINDOW_HOURS"], config["PREDICTION_WINDOW_HOURS"],
+        label=f"{region} {cef} {chunk_type}")
+    start_date, end_date = emissions_chunk.index[0], emissions_chunk.index[-1]
+    test_end = dates["test_start"] + pd.Timedelta(days=num_test_days - 1)
 
-    # A test period ending on day d needs actuals through d + buffer_days, and
-    # select_forecast_blocks needs one forecast block per day through d.
-    supported_end = min(last_full_day(emissions_df) - buffer_days,
-                        forecasts_df.index[::block_hours].max())
-    test_end = min(dates["test_end"], supported_end)
-    if test_end < dates["test_start"]:
-        raise ValueError(f"{region} data ends too early for any {chunk_type} test forecast: the first one, "
-                         f"starting {dates['test_start'].date()}, needs actuals through "
-                         f"{(dates['test_start'] + buffer_days).date()}")
-    if test_end < dates["test_end"]:
-        print(f"WARNING: {region} data supports {chunk_type} test forecasts starting up to {test_end.date()} "
-              f"only. The {(dates['test_end'] - test_end).days} forecasts starting "
-              f"{(test_end + pd.Timedelta(days=1)).date()}..{dates['test_end'].date()} are skipped. Restoring them "
-              f"needs actuals through {(dates['test_end'] + buffer_days).date()} and forecast blocks issued "
-              f"through {dates['test_end'].date()}.")
-
-    start_date = dates["train_start"]
-    end_date = test_end + buffer_days + pd.Timedelta(hours=23)
-    num_val_days = (dates["test_start"] - dates["val_start"]).days
-    num_test_days = (test_end - dates["test_start"]).days + 1
-
-    # Filter datasets by date range
-    emissions_chunk = emissions_df[start_date:end_date]
-    expected_hours = len(pd.date_range(start_date, end_date, freq="h"))
-    if len(emissions_chunk) != expected_hours:
-        raise ValueError(f"{region} {cef} emissions have {len(emissions_chunk)} rows for {start_date} to {end_date}, "
-                         f"not one per hour ({expected_hours}); the row-count split needs every hour")
-    forecasts_chunk = select_forecast_blocks(forecasts_df, start_date, end_date, block_hours, prediction_hours)
-    
     # Save temporary chunk files
     chunk_dir = f"data/{region}/temp_{chunk_type}"
     os.makedirs(chunk_dir, exist_ok=True)
