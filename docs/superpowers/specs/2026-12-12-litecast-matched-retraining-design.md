@@ -44,8 +44,9 @@ the same 168 hours LiteCast does.
   0.00%, the config does not), SRP (config lists oil; LiteCast has none), MISO (above). BE, FPL and SRP are kept
   with LiteCast's sources.
 - **Concordance CarbonCast (decided 2026-12-12, narrowed 2026-12-13).** Tier 2 is the concordance version with
-  one solver, SLSQP on the output layer (`slsqp_output`), over the base config's full eps grid: 0, 0.005, 0.01,
-  0.02, 0.05, 0.1 and 0.25, as in the tier-2 study. The base config's other `CONCORDANCE` settings are unchanged.
+  one solver, SLSQP on the output layer (`slsqp_output`), at eps 0, 0.01, 0.1, 0.25, 0.5, 0.75 and 1 (training MSE
+  allowed up to double the baseline's; the tier-2 study's grid stopped at 0.25). The base config's other
+  `CONCORDANCE` settings are unchanged.
   SLSQP was the best solver in the 18-region study (-1.31 points of continuous extra carbon, 15 of 18 regions
   better); running only it keeps each date's tier 2 to a baseline and 7 variants instead of 21. (The local smoke
   run used three eps, 0, 0.05 and 0.25, to finish quickly.) Each date saves the baseline and the variants with the concordance summary; the forecast
