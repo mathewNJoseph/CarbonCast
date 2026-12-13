@@ -149,9 +149,63 @@ those starts, fed the latest observations and the 00Z weather shifted by h hours
 (we have f168) for the forecast days, and changes to CarbonCast's day-based slicing in both tiers. Not part of
 this work; Step 2 saves the models so it can be added.
 
+## Code
+
+Mostly new scripts around CarbonCast, not changes to its models: both tier configs already have an entry for all
+43 regions, and the tier-1 config already describes training periods as row ranges.
+
+### carboncast_fork: new scripts (`scripts/`)
+
+- `prepare_litecast_data.py`: converts LiteCast's `<R>_recalculated_2022_2023.csv` into tier 1's input file
+  (`data/<R>/fuel_forecast/<R>_source_prod_clean.csv`), checking its source columns against the region's `SOURCES`
+  list in `firstTierConfig.json` and failing on a mismatch; keeps LiteCast's `carbon_intensity` column for tier 2's
+  target and for scoring. Joins the 2021 weather (PVC) and 2022-2023 weather (local) into one file and checks it:
+  1,095 day blocks of 168 rows, each starting at 00:00.
+- `make_date_config.py`: for a region and date D, writes the configs one retrain needs: tier 1 with one period
+  (rows from 2021-01-01 up to D, 1 test day) and tier 2's test and validation days. Works like the existing
+  `make_region_config.py`, which may be extended instead.
+- `build_tier2_input.py`: tier 2's input for D: Step 1's history for 2022-01-01 to D-1, plus tier 1's fresh
+  forecast for D as the single test day.
+- `run_history.py`: Step 1 for one region: tier 1's six-month schedule, saving the history file. Mostly a wrapper
+  around `firstTierForecasts.runFirstTier`.
+- `run_date.py`: Step 2 for one (region, date): config, tier 1, tier 2's input, tier 2; saves the forecast, the
+  trained models and the source forecasts; skips the work if the output already exists.
+
+### carboncast_fork: tests (`tests/`)
+
+- One test file per script: the date-to-row mapping, config generation, joining and checking the weather, building
+  tier 2's input.
+- The leakage test: for a known D, everything used for training, scaling and early stopping in both tiers comes
+  from before D.
+
+### carboncast_fork: existing code
+
+- `src/firstTierForecasts.py` and `src/secondTierForecasts.py` are expected to run unchanged, driven by the
+  generated configs. If the leakage test finds something fitted on data from D onward (for example the scaling, or
+  how the test window is read), that function gets a small fix.
+
+### carboncast_fork: docs
+
+- A short doc in the manner of `docs/CARBONCAST_DATA_FOR_COMPARISON.md`: where the per-date forecasts are and their
+  columns.
+
+### sarimax_concordance: Nautilus
+
+- `k8s/carboncast_history_job.yaml`: Step 1, one pod per region (43).
+- `k8s/carboncast_retrain_date_job.yaml`: Step 2, one pod per (region, date), the date list a setting; runs over
+  400 pods split into several Jobs.
+- The image built as for the tier-2 runs, with the new scripts. Data stays on the `spatial-rook` PVC, not in the
+  image.
+
+### Later, for scoring (`CarbonCast-SARIMAX-mat/src_clean/eval_2023`)
+
+- A small loader adding CarbonCast's per-date forecasts as one more variant in `slack.py` and
+  `budget_accuracy.py`.
+
+Each change goes on its own branch: PRs into `CarbonCast-v3.2` for the fork, GitLab MRs for `sarimax_concordance`,
+and every manifest is shown before `kubectl apply`.
+
 ## Left to the builder
 
-- Converting LiteCast's file to tier 1's input layout, and which sources each region forecasts.
-- Making the per-date config and tier-2 input generation, and the per-pod script.
-- How Step 1's output is stored and read back.
-- Tests: the date-to-row mapping, the config generation, the weather concatenation, and the leakage check.
+- How each region's LiteCast source columns map onto its `SOURCES` list where the names differ.
+- How Step 1's output is stored and read back, and the per-pod script's details.
