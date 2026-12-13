@@ -9,10 +9,10 @@ the same 168 hours LiteCast does.
 
 ## Goals
 
-- For each chosen date D and each of LiteCast's 44 evaluation regions, a CarbonCast carbon-intensity forecast
-  for D 00:00 UTC to D+7d, made only from data before D. Both tiers are retrained at D.
+- For each chosen date D and each of 43 of LiteCast's 44 evaluation regions (all but PACW), a CarbonCast
+  carbon-intensity forecast for D 00:00 UTC to D+7d, made only from data before D. Both tiers are retrained at D.
 - Scored against the same actual carbon intensity LiteCast is scored against.
-- Built up in three steps: 1 date, then 10, then 30.
+- Built up in three steps: 1 date, then 5, then 30 (Dates).
 
 ## Non-goals
 
@@ -33,7 +33,9 @@ the same 168 hours LiteCast does.
 - **History:** at each D, CarbonCast trains on all data from 2021-01-01 up to D, its usual expanding window. It
   does not get LiteCast's 3-week window.
 - **Start times:** midnight only (00:00 UTC), one forecast per date.
-- **Regions:** all 44 of LiteCast's evaluation regions (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/regions.txt`).
+- **Regions:** LiteCast's 44 evaluation regions (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/regions.txt`)
+  except PACW, whose generation data starts 2021-12-01 (decided 2026-12-12: dropped for now). 43 regions.
+- **Dates:** LiteCast's existing evaluation starts at midnight first, then the every-hour run's days (Dates).
 - **Approach:** retrain both tiers at D. Tier 2 learns from tier-1 forecasts made by the standard six-month
   schedule (Approaches, option 1).
 
@@ -62,15 +64,15 @@ All inputs are prepared once per region and stored on the `spatial-rook` PVC.
 
 - **Generation and carbon intensity:** LiteCast's own file,
   `CarbonCast-SARIMAX-mat/data/<R>/mathew_recalculated/<R>_recalculated_2022_2023.csv`. Despite its name, it holds
-  hourly carbon intensity and each source's generation from 2019-01-01 to 2024-01-03 for 43 of the 44 regions
-  (PACW: see Open questions). Convert it to the layout tier 1 reads (`<R>_clean.csv`: `UTC time` then one column
+  hourly carbon intensity and each source's generation from 2019-01-01 to 2024-01-03 for all 43 regions (PACW's
+  starts 2021-12-01, which is why it is dropped). Convert it to the layout tier 1 reads (`<R>_clean.csv`: `UTC time` then one column
   per source, as in `data/AECI/AECI_clean.csv`), and use its `carbon_intensity` column as tier 2's target and as
   the actuals for scoring. This is what keeps both models on the same actuals.
 - **Weather:** CarbonCast's aggregated weather layout, one block of 168 hourly rows per 00Z forecast day.
   - 2021: `weather-data` PVC, `retraining_archive/<R>/2021/<R>_aggregated_weather_data.csv` (made 2026-12-12; all
     365 days for every region, 2021-02-02 00Z built from the 06Z/18Z runs where NCAR's copy was missing, see
     `weather_download` `s3_download.py`).
-  - 2022-2023: `CarbonCast-SARIMAX-mat/data/<R>/weather_data/<R>_aggregated_weather_data.csv`, present for all 44.
+  - 2022-2023: `CarbonCast-SARIMAX-mat/data/<R>/weather_data/<R>_aggregated_weather_data.csv`, present for all 43.
   - Concatenate the day blocks in date order into one 2021-2023 file. Check: 1,095 blocks, each 168 rows, the
     block for day d starting at d 00:00.
 
@@ -81,7 +83,7 @@ train on 2021 and forecast every day of H1 2022, then retrain on 2021 to H1 2022
 through H2 2023. Output: one out-of-sample 168-hour source forecast per day from 2022-01-01 to 2023-12-31, in the
 layout tier 2 reads (`<R>_168hr_forecasts_DA.csv`), with the actual carbon intensity alongside.
 
-This is the input history for every date's tier 2. It runs once and is reused. 44 runs, one pod per region.
+This is the input history for every date's tier 2. It runs once and is reused. 43 runs, one pod per region.
 
 ### Step 2, per region R and date D: retrain and forecast
 
@@ -102,38 +104,41 @@ holds in the per-date path.
 
 ### Dates
 
-The days of LiteCast's every-hour batch 1 (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/hourly_days.txt`,
-batch column = 1): 30 days spanning 2023-01-11 to 2023-12-10, each at 00:00 UTC. LiteCast forecasts each of these
-starts in that run.
+All at 00:00 UTC, one forecast per (region, date).
 
-- **1 date (pilot):** 2023-02-08 (builder's call: early enough to check quickly, late enough for a year of
-  tier-2 history).
-- **10 dates:** every third day of batch 1 in date order (2023-01-11, 2023-02-20, ...), spanning the year
-  (builder's call).
-- **30 dates:** all of batch 1.
+1. **1 date (pilot):** 2023-05-12, the first of step 2's dates.
+2. **5 dates:** the 5 midnight starts among LiteCast's 120 evaluation starts
+   (`CarbonCast-SARIMAX-mat/src_clean/concordance_impl/dates/eval_dates_120.txt`): 2023-05-12, 2023-06-27,
+   2023-07-14, 2023-07-17, 2023-08-01. LiteCast's forecasts for these already exist (run `eval_2023`). They span
+   only May to August.
+3. **30 dates:** the 00:00 start of each day of LiteCast's every-hour run, batch 1
+   (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/hourly_days.txt`, batch column = 1): 30 days from 2023-01-11
+   to 2023-12-10, spanning the year. 2023-06-27 and 2023-08-01 are in both lists; their step-2 forecasts are reused.
 
 ### Running it
 
 Nautilus, namespace `cse239fall2025`, the fork's image built as for the tier-2 runs
 (`sarimax_concordance/carboncast_tier2`), outputs on `spatial-rook`.
 
-- Step 1: an Indexed Job, one pod per region (44).
-- Step 2: an Indexed Job, one pod per (region, date): 44 for the pilot, 440 for 10 dates, 1,320 for 30. Each pod
+- Step 1: an Indexed Job, one pod per region (43).
+- Step 2: an Indexed Job, one pod per (region, date): 43 for the pilot, 215 for 5 dates, 1,290 for 30. Each pod
   skips its work if its output already exists, so a re-applied Job resumes. More than 400 pods means several Jobs
   of at most 400, per Nautilus's rules.
 - Resources: 1 CPU / 2 GiB per pod (exempt from Nautilus's usage checks) unless the pilot shows training needs
-  more. The pilot measures time per pod; that sets the 10- and 30-date plans.
+  more. The pilot measures time per pod; that sets the 5- and 30-date plans.
 - Every manifest is shown to the user before `kubectl apply`.
 
 ### Scoring
 
 Compare with LiteCast's forecasts for the same (region, start) using the existing evaluation code
 (`eval_2023.slack` for scheduling, `eval_2023.budget_accuracy` for c-index and MAPE), with CarbonCast added as one
-more variant. Only after the 10- or 30-date run; the pilot only checks that forecasts are produced and sane.
+more variant. After the 5-date run, then again after the 30; the pilot only checks that forecasts are produced
+and sane.
 
 ## Dependencies
 
-- LiteCast's forecasts for batch 1's 00:00 starts (run `eval_2023_hourly_b1`). Check they exist before scoring.
+- LiteCast's forecasts: for the 5 dates, run `eval_2023` (exists); for the 30, the every-hour run's batch 1
+  (`eval_2023_hourly_b1`). Check the latter exists before scoring the 30.
 - 2021 aggregated weather for all regions: done (`weather-aggregate-2021*` Jobs, 2026-12-12), except PACE and ES,
   rerun by `weather-aggregate-2021-repair`.
 
@@ -150,8 +155,3 @@ this work; Step 2 saves the models so it can be added.
 - Making the per-date config and tier-2 input generation, and the per-pod script.
 - How Step 1's output is stored and read back.
 - Tests: the date-to-row mapping, the config generation, the weather concatenation, and the leakage check.
-
-## Open questions
-
-- **PACW:** its generation data starts 2021-12-01, so tier 1 has almost no 2021 to train on and the six-month
-  schedule cannot start as for the other regions. Drop PACW from this comparison, or run it on the history it has?
