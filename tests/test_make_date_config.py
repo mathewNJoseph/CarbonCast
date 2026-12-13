@@ -59,9 +59,12 @@ def test_tier2_config(tmp_path):
         "datetime,w1,w2,w3,w4,w5,avg_nat_gas_production_forecast,avg_solar_production_forecast\n")
     b = base("secondTierConfig.json")
     config = tier2_config(b, "FPL", str(tmp_path / "data"), str(tmp_path / "out"), num_val_days=90, num_test_days=1)
-    # The concordance version of CarbonCast: the base config's solvers and eps, as in the tier 2 concordance runs.
-    assert config["CONCORDANCE"] == b["CONCORDANCE"]
-    assert config["CONCORDANCE"]["SOLVERS"] == ["slsqp_output", "switching_output", "switching_all"]
+    # The concordance version of CarbonCast, SLSQP on the output layer only, at three eps (decided 2026-12-13);
+    # the base config's other CONCORDANCE settings unchanged.
+    assert config["CONCORDANCE"]["SOLVERS"] == ["slsqp_output"]
+    assert config["CONCORDANCE"]["EPS"] == [0, 0.05, 0.25]
+    assert {k: v for k, v in config["CONCORDANCE"].items() if k not in ("SOLVERS", "EPS")} == \
+        {k: v for k, v in b["CONCORDANCE"].items() if k not in ("SOLVERS", "EPS")}
     assert config["REGION_DIRECT"] == ["FPL"]
     assert config["FPL"]["FORECAST_IN_FILE_NAME"] == str(tmp_path / "data" / "FPL" / "FPL_168hr_forecasts_DA.csv")
     assert config["FPL"]["DIRECT_CEF_IN_FILE_NAME"] == str(tmp_path / "data" / "FPL" / "FPL_direct_emissions.csv")

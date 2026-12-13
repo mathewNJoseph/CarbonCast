@@ -43,11 +43,13 @@ the same 168 hours LiteCast does.
   BE (config lists coal; LiteCast has none, Belgium's last coal plant closed in 2016), FPL (LiteCast has oil at
   0.00%, the config does not), SRP (config lists oil; LiteCast has none), MISO (above). BE, FPL and SRP are kept
   with LiteCast's sources.
-- **Concordance CarbonCast (decided 2026-12-12).** Tier 2 is the concordance version: the base
-  `secondTierConfig.json`'s `CONCORDANCE` settings unchanged (solvers `slsqp_output`, `switching_output`,
-  `switching_all`; eps 0 to 0.25), as in the tier-2 concordance runs. Each date saves the baseline and every
-  variant with the concordance summary; the forecast compared with LiteCast is the variant chosen on validation
-  (`chosen_on_val`), the rule those runs used, with the baseline kept alongside.
+- **Concordance CarbonCast (decided 2026-12-12, narrowed 2026-12-13).** Tier 2 is the concordance version with
+  one solver, SLSQP on the output layer (`slsqp_output`), at three eps: 0, 0.05 and 0.25 (low, middle and high of
+  the tier-2 study's grid, over which SLSQP's validation picks spread). The base config's other `CONCORDANCE`
+  settings are unchanged. SLSQP was the best solver in the 18-region study (-1.31 points of continuous extra
+  carbon, 15 of 18 regions better), and running only it keeps each date's tier 2 to a baseline and 3 variants
+  instead of 21. Each date saves the baseline and the variants with the concordance summary; the forecast
+  compared with LiteCast is the variant chosen on validation (`chosen_on_val`), with the baseline kept alongside.
 - **Day-ahead solar and wind forecasts: off for now.** The 20 European regions and CISO are configured to replace
   tier 1's first 24 hours of solar and wind with the grid operator's day-ahead forecast
   (`PARTIAL_FORECAST_AVAILABILITY_LIST`, `PARTIAL_FORECAST_HOURS` = 24): ENTSO-E for Europe, CAISO OASIS for
