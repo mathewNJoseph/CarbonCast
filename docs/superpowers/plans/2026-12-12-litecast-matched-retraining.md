@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** For 43 regions and each chosen date D, a CarbonCast carbon-intensity forecast for D 00:00 UTC to D+7d
+**Goal:** For 42 regions and each chosen date D, a CarbonCast carbon-intensity forecast for D 00:00 UTC to D+7d
 from tier 1 and tier 2 both retrained on data before D, comparable with LiteCast's forecast for the same start.
 
 **Architecture:** New scripts in `carboncast_fork/scripts/` prepare LiteCast's data in CarbonCast's layout, write
@@ -19,7 +19,9 @@ prepared inputs from the `spatial-rook` PVC.
 
 ## Global Constraints
 
-- Regions: LiteCast's 44 (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/regions.txt`) minus PACW: 43.
+- Regions: LiteCast's 44 (`CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/regions.txt`) minus PACW and MISO: 42. Each region's sources come from LiteCast's
+  file's columns. Day-ahead solar and wind forecasts are off (every `PARTIAL_FORECAST_AVAILABILITY_LIST` entry 0)
+  until ENTSO-E access arrives; see the spec's Decisions.
 - Forecasts start at 00:00 UTC and cover 168 hours.
 - Tier 1 trains on rows from 2021-01-01 (row 17,544 of data starting 2019-01-01) up to D; tier 2 trains from
   2022-01-01 up to D. Nothing from D onward is used for fitting, scaling or early stopping in either tier.
@@ -69,7 +71,7 @@ limiter 30,648 is 2022-07-01, the end of its test period. Task 3 fixes the spec'
   `TIER2_TRAIN_START = pd.Timestamp("2022-01-01")`, `TIER2_VAL_DAYS = 90`, `HORIZON_HOURS = 168`,
   `LAST_DATE = pd.Timestamp("2023-12-27")`;
   `row_of(ts) -> int`; `dates_for(step: str) -> list[pd.Timestamp]` for `"pilot" | "five" | "thirty"`;
-  `regions() -> list[str]` (reads `retrain_regions.txt`, 43 lines, alphabetical, no PACW).
+  `regions() -> list[str]` (reads `retrain_regions.txt`, 42 lines, alphabetical, no PACW or MISO).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -91,7 +93,7 @@ def test_dates_need_seven_days_of_actuals():
 
 def test_regions():
     r = regions()
-    assert len(r) == 43 and "PACW" not in r and r == sorted(r)
+    assert len(r) == 42 and "PACW" not in r and "MISO" not in r and r == sorted(r)
 ```
 
 - [ ] **Step 2: Run them to see them fail** — `... -m pytest tests/test_retrain_common.py -v`, expect ImportError.
@@ -99,7 +101,7 @@ def test_regions():
   `../CarbonCast-SARIMAX-mat/src_clean/eval_2023/data/` only through a committed copy
   `scripts/retrain_dates_thirty.txt` (the 30 batch-1 days, one per line), so the image needs no second repo.
   `check_date(D)` raises `ValueError` naming D when `D > LAST_DATE` or `D` is not midnight; `dates_for` calls it.
-  `retrain_regions.txt`: `regions.txt` minus PACW.
+  `retrain_regions.txt`: `regions.txt` minus PACW and MISO.
 - [ ] **Step 4: Run the tests to see them pass.**
 - [ ] **Step 5: Commit** — `git add scripts/retrain_common.py scripts/retrain_regions.txt scripts/retrain_dates_thirty.txt tests/test_retrain_common.py`, message "Add row mapping and date steps for per-date retraining".
 
@@ -117,7 +119,7 @@ def test_regions():
   `prepare_region(region, litecast_root, weather2021_root, weather2223_root, out_root) -> Path`, writing
   `out_root/<R>/<R>_source_prod_clean.csv`, `<R>_direct_emissions.csv`, `<R>_weather_forecast.csv` and
   `sources.json` (`{"sources": [...]}`). CLI: `python scripts/prepare_litecast_data.py --litecast-root ...
-  --weather2021-root ... --weather2223-root ... --out-root ... [REGION ...]` (default all 43).
+  --weather2021-root ... --weather2223-root ... --out-root ... [REGION ...]` (default all 42).
 
 - [ ] **Step 1: Write the failing tests** on small made-up files:
   - `test_split_keeps_every_hour_and_column_order`: a 3-source file 2019-01-01..2024-01-03 23:00 gives 43,896 rows in
@@ -243,9 +245,9 @@ def test_regions():
 
 ### Task 6: Inputs on the PVC
 
-- [ ] **Step 1:** Show the user a short pod manifest mounting `weather-data` read-only; on approval, copy the 43
+- [ ] **Step 1:** Show the user a short pod manifest mounting `weather-data` read-only; on approval, copy the 42
   regions' `retraining_archive/<R>/2021/<R>_aggregated_weather_data.csv` to a local folder and delete the pod.
-- [ ] **Step 2:** Run `prepare_litecast_data.py` for all 43 regions into a local `prepared/` folder; expect 43
+- [ ] **Step 2:** Run `prepare_litecast_data.py` for all 42 regions into a local `prepared/` folder; expect 42
   folders of four files and no errors.
 - [ ] **Step 3:** Show the user `k8s/pvc_shell.yaml` (`sarimax_concordance`) adapted to mount `spatial-rook`; on
   approval, copy `prepared/` to `/spatial-rook/carboncast_retrain/inputs/` and check file counts and sizes there;
@@ -273,13 +275,13 @@ def test_regions():
 
 - [ ] **Step 1: History for AECI only** (`completions: 1`). Measure time and peak memory (`kubectl top`); adjust
   resources if memory use passes 1.5 GiB.
-- [ ] **Step 2: History for the other 42.** Check every region's history file covers 2022-01-01..2023-12-10.
-- [ ] **Step 3: Pilot, AECI at 2023-05-12,** then **all 43 at 2023-05-12.** Check 43 forecast files of 168 rows,
+- [ ] **Step 2: History for the other 41.** Check every region's history file covers 2022-01-01..2023-12-10.
+- [ ] **Step 3: Pilot, AECI at 2023-05-12,** then **all 42 at 2023-05-12.** Check 42 forecast files of 168 rows,
   no NaN, values in the region's usual range; compare against LiteCast's 2023-05-12 00:00 forecast for a few
   regions by eye.
-- [ ] **Step 4: Five dates** (215 pods).
+- [ ] **Step 4: Five dates** (210 pods).
 - [ ] **Step 5: Confirm LiteCast's batch-1 results exist** (run `eval_2023_hourly_b1`, its output on the PVC);
-  then **thirty dates** (1,290 pods, four Jobs; the two dates shared with the five-date step are skipped by `done`).
+  then **thirty dates** (1,260 pods, four Jobs; the two dates shared with the five-date step are skipped by `done`).
 - [ ] **Step 6:** Delete each finished Job; copy the forecasts to `carboncast_fork/nautilus_runs/carboncast_retrain/`.
 
 ### Task 9: Scoring (`CarbonCast-SARIMAX-mat/src_clean/eval_2023`, after Task 8 step 4)
