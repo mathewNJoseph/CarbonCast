@@ -1,5 +1,8 @@
 # CarbonCast retrained at each LiteCast forecast date
 
+> **2026-12-17:** extended to 49 regions, a six-month H1/H2 2023 run, and 26 evaluation dates that replace the
+> thirty-date step. See "Extension (2026-12-17)" at the end.
+
 ## Why
 
 CarbonCast and LiteCast are to be compared forecast for forecast. LiteCast fits a new model at every forecast
@@ -234,3 +237,83 @@ and every manifest is shown before `kubectl apply`.
 
 - How each region's LiteCast source columns map onto its `SOURCES` list where the names differ.
 - How Step 1's output is stored and read back, and the per-pod script's details.
+
+## Extension (2026-12-17): 49 regions, a six-month H1/H2 2023 run, and 26 evaluation dates
+
+Decided with the user on 2026-12-17, after the five-date run (42 regions x 5 dates, finished 2026-12-13). This
+replaces the thirty-date step above: it is not run.
+
+### Decisions
+
+- **Regions: 49.** The 42 above, plus PACW and MISO, plus ERCO, FI, HR, RS and SE. These are the regions of
+  LiteCast's daily run (`sarimax_concordance/src_clean/daily_2023/days.py`, `REGIONS`).
+  - Their data is in `sarimax_concordance/data/<R>/`. On 2026-12-17 every region's
+    `mathew_recalculated/<R>_recalculated_2022_2023.csv` and `weather_data/<R>_aggregated_weather_data.csv` were
+    byte-identical to the `CarbonCast-SARIMAX-mat/data` copies the five-date run used, so the 42 regions' inputs,
+    histories and five-date results stand.
+  - **PACW:** its file now covers 2019-01-01 to 2024-01-03, so the reason it was dropped is gone.
+  - **MISO:** it gets its sources from LiteCast's file (coal, nat_gas, nuclear, hydro, solar, wind, other), as BE,
+    FPL and SRP do. The config's oil is not used.
+  - All 7 already have entries in both tier configs.
+- **Evaluation dates: 26, shared by all regions.** These become the dates used for evaluation.
+  - Take every other week of 2023, counted from 2023-01-01: the weeks starting Jan 1, Jan 15, ..., Dec 17.
+  - Draw one day from each week with `numpy.random.default_rng(2023)`, as `integers(0, 7)` in week order. The
+    same date is used in every region, with a 00:00 UTC start.
+  - The resulting dates: 2023-01-04, 01-15, 01-30, 02-13, 02-28, 03-12, 03-30, 04-12, 04-24, 05-11, 05-21, 06-07,
+    06-19, 07-07, 07-17, 08-03, 08-15, 09-02, 09-10, 09-25, 10-09, 10-25, 11-07, 11-24, 12-04, 12-18.
+  - LiteCast's daily run forecasts every midnight from 2023-01-01 to 2023-12-28 in all 49 regions, so it covers
+    every one of these dates.
+  - 2023-07-17 is also one of the five dates, so its 42 existing results are reused.
+  - The plan was one date per week (52). It was halved to every other week to keep the run to about a day.
+- **The five dates are not run for the 7 new regions.**
+
+### Stage A: inputs and tier-1 history for the 7 new regions
+
+- Run `prepare_litecast_data.py` with `--litecast-root` and `--weather2223-root` pointing at
+  `sarimax_concordance/data`, and 2021 weather from the `weather-data` PVC
+  (`retraining_archive/<R>/2021/`). ERCO's folder there may be named `ERCOT` (the download's region list uses
+  that name); map it, and say so in the provenance. The checks are the same as for the 42 regions.
+- Upload the new inputs to `/spatial-rook/carboncast_retrain/inputs/` beside the 42 regions' inputs.
+- Run the history Job for the 7 regions, one pod each, at 1 CPU. Memory follows the 42-region measurements: DE and
+  ES (10 sources) needed 2 GiB, AECI (3 sources) peaked at 508 MB. FI and HR have 9 sources.
+
+### Stage B: six-month H1/H2 2023 forecasts, baseline and concordance, 49 regions
+
+This is tier 2 on the six-month split of `scripts/run_6month_forecasting.py` (`CHUNKS`):
+
+| Chunk | Train | Validate | Test (forecast start days) |
+| --- | --- | --- | --- |
+| H1 | Jan-Jun 2022 | Jul-Dec 2022 | 2023-01-01 to 2023-06-30 |
+| H2 | Jul-Dec 2022 | Jan-Jun 2023 | 2023-07-01 to 2023-12-31, capped by `cut_chunk` at the last day the data supports |
+
+- **Inputs:** tier 2's input is each region's tier-1 history (Step 1, with tier 1 retrained every six months), so
+  tier 2 again learns from out-of-sample tier-1 forecasts. The target is LiteCast's `carbon_intensity`.
+- **Tier 2:** the concordance version with the same settings as the per-date runs: `slsqp_output` at eps 0, 0.01,
+  0.1, 0.25, 0.5, 0.75 and 1, plus the baseline. Each chunk picks its own variant on its validation half
+  (`chosen_on_val`).
+- **Output:** per region and chunk, every variant's forecast and the concordance summary. Also, per variant, the
+  two chunks merged into one 2023 file, as `merge_forecast_results` does.
+- This replaces the 2026-11-28 tier-2 run (`nautilus_runs/carboncast_tier2/`, 18 regions), which used the old
+  `s3_tar_files` weather blocks. Those blocks have no lead-time variation.
+- **Code:** a new `scripts/run_halfyear.py`. For one region, it builds the tier-2 config with
+  `make_date_config.tier2_config`, points it at the prepared emissions and the history file, and runs both chunks
+  with `cut_chunk` and `secondTierForecasts`. A finished region gets a `done` marker, written last, and is skipped
+  on a rerun.
+- **Run:** one Indexed Job, one pod per region (49), on the same image. It is tier 2 only, sized from a single-region
+  pilot (AECI).
+- **Check first:** each history's last forecast block. H2's last test day is the earlier of 2023-12-27 and that
+  block's day. The 2023-12-18 date needs a block for 2023-12-17.
+
+### Stage C: the 26 dates
+
+The per-date run (Step 2) is unchanged:
+- 49 x 26 = 1,274 (region, date) pods, minus the 42 already done for 2023-07-17.
+- The date list goes in `scripts/retrain_dates_biweekly.txt`, written once by a small seeded script and checked
+  by a test against the dates above.
+- Run as 4 Jobs of at most 400 pods, with 4 CPU and 2 GiB per pod as before, and the node that cannot reach the
+  registry excluded.
+- It starts after Stage A, because it needs the 7 new histories.
+
+### Scoring
+
+Task 9's loader scores the 26 dates for all 49 regions, and the H1/H2 run as a separate set.
