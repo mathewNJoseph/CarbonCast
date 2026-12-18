@@ -288,4 +288,148 @@ def test_regions():
 
 - [ ] Add a loader that turns the per-date forecast files into rows of the `combined_budgets/ci.csv` layout as
   variant `carboncast`, with a test on two made-up files; draw `slack` and `budget_accuracy` with it for the five
-  dates, then for the thirty.
+  dates, then for the 26 (Tasks 10-14 replace the thirty; see the spec's "Extension (2026-12-17)").
+
+---
+
+## Extension (2026-12-17): 49 regions, H1/H2 2023, 26 dates
+
+**Spec:** the section "Extension (2026-12-17)" of the spec. Task 8 step 5 (thirty dates) is dropped. The
+`thirty` step stays in the code (its tests pass) but is not run.
+
+**Constraints added to the Global Constraints:**
+- Regions: 49, the list in `sarimax_concordance/src_clean/daily_2023/days.py`.
+- Data root for the 7 new regions: `sarimax_concordance/data`.
+- Evaluation dates: the 26 below, the same in every region.
+- The Nautilus rules are unchanged: every manifest is approved first, finished Jobs are deleted, the node
+  `pas.minn.net.internet2.edu` is excluded, and limits equal requests.
+
+**Review Focus, added:**
+6. **The seeded draw run twice, or on another numpy.** Expect the same 26 dates. The committed file is the source,
+   and the test pins its contents.
+7. **A history that ends before 2023-12-17.** Expect `run_date` for 2023-12-18 to fail through `tier2_inputs`'
+   missing-day check, not to forecast from a shorter history. Expect `run_halfyear` to cap H2 with
+   `cut_chunk`'s warning. (Tasks 12 and 13)
+8. **A region rerun after a partial H1/H2 run.** Expect it to be redone unless `done` exists. (Task 12)
+
+### Task 10: Regions and the 26 dates
+
+**Files:**
+- Modify: `scripts/retrain_regions.txt` (49 lines, sorted), `scripts/retrain_common.py`,
+  `tests/test_retrain_common.py`
+- Create: `scripts/make_biweekly_dates.py`, `scripts/retrain_dates_biweekly.txt`
+
+**Interfaces:**
+- Produces: `dates_for("biweekly") -> list[pd.Timestamp]` (26 dates); `regions()` returns 49 regions;
+  `BIWEEKLY_DATES_FILE`; `biweekly_dates(seed=2023) -> list[pd.Timestamp]` in `make_biweekly_dates.py`.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `test_biweekly_dates`: `dates_for("biweekly")` gives the spec's 26 dates exactly, from 2023-01-04 to
+    2023-12-18. Date i falls in the week starting 2023-01-01 + 14i days.
+  - `test_biweekly_draw_matches_file`: `make_biweekly_dates.biweekly_dates()` equals the file.
+  - `test_regions`: updated to 49 regions, including PACW, MISO, ERCO, FI, HR, RS and SE.
+- [ ] **Step 2:** Run `pytest tests/test_retrain_common.py`. Expected: the three tests FAIL.
+- [ ] **Step 3: Implement.**
+  - `make_biweekly_dates.py`: `numpy.random.default_rng(seed)`, `integers(0, 7)` once per week in order. Its
+    `__main__` writes the file.
+  - `retrain_common`: add the `biweekly` step and update `regions()`' docstring.
+  - Run the script once to write the file.
+- [ ] **Step 4:** Run the full suite. Expected: all pass.
+- [ ] **Step 5:** Commit.
+
+### Task 11: Inputs and history for the 7 new regions (Nautilus; each manifest approved first)
+
+- [ ] **Step 1: 2021 weather.**
+  - Show a short pod manifest that mounts `weather-data` read-only. List `retraining_archive/` for the 7 regions
+    (ERCO may be `ERCOT`), copy their `2021/<R>_aggregated_weather_data.csv` locally, and delete the pod.
+  - Check every 2021 file before Step 2:
+    - **Structure:** 365 blocks of 168 rows, each starting at 00:00, with no NaN, and the same valid hour differing
+      across blocks (about 99.7%, as in the 2022-2023 files). A file whose blocks repeat values is the old defect.
+    - **Same area as 2022-2023:** the 2022-2023 files for FI, HR, RS and SE came from the user's rebuild, but 2021
+      came from the download's region boxes. For each variable, the mean of the first 24 hours of the blocks for
+      2021-12-25..31 and for 2022-01-01..07 should differ by no more than they do between 2022-12-25..31 and
+      2023-01-01..07, give or take a few kelvin or m/s.
+    - **Same signal:** the 2021 wind forecast's correlation with LiteCast's 2021 wind generation (first 24 hours
+      of each block) is within about 0.15 of the 2022-2023 correlation (PACW 0.30, MISO 0.58, ERCO 0.61, FI
+      0.72, HR 0.72, RS 0.48, SE 0.84; a region with no wind column is skipped).
+    - A region that fails stops here and is reported to the user. The downloaded tars are cropped to each
+      region's box (`s3_download.crop_command`), so fixing a wrong box means downloading that region's 2021 again
+      with the box its 2022-2023 file used (`s3_download.py` with `WEATHER_REGIONS` set to the region), then
+      aggregating it.
+- [ ] **Step 2: Prepare the inputs.**
+  - Run `prepare_litecast_data.py` for PACW, MISO, ERCO, FI, HR, RS and SE, with
+    `--litecast-root ../sarimax_concordance/data` and `--weather2223-root ../sarimax_concordance/data`.
+  - Expected: 7 folders and no errors. Each source list matches LiteCast's columns (MISO with nuclear, no oil).
+  - If ERCO's weather came from `ERCOT`, record that in `docs/CARBONCAST_RETRAIN_DATA.md`.
+- [ ] **Step 3: Upload.**
+  - Add the 7 regions to `s3://mathew_ucsc/carboncast_retrain/inputs.tar.gz` (new md5).
+  - On approval, copy them to `/spatial-rook/carboncast_retrain/inputs/` with the helper pod, check the file counts
+    there, and delete the pod.
+- [ ] **Step 4: History Job for the 7 regions.**
+  - 1 CPU. 2 GiB for FI and HR (9 sources); the others are sized from the 42-region measurements by source count.
+  - Expected: 7 history files.
+- [ ] **Step 5: Check every history's last block.**
+  - In the same helper-pod session, check all 49 histories. Expected: every one has a block for each day from
+    2022-01-01 to at least 2023-12-17.
+  - If any history is short, stop and report to the user before Task 12.
+
+### Task 12: `run_halfyear.py`, H1/H2 2023 for one region
+
+**Files:**
+- Create: `scripts/run_halfyear.py`, `tests/test_run_halfyear.py`
+- Modify: `scripts/run_6month_forecasting.py` only if a helper needs to be importable without side effects.
+
+**Interfaces:**
+- Consumes: `make_date_config.tier2_config(base2, region, data_dir, out_dir, num_val_days, num_test_days)`;
+  `run_6month_forecasting.cut_chunk`, `CHUNKS`, and the merge logic; the history file
+  `history/<R>/history/<R>_168hr_forecasts_DA.csv`; prepared `inputs/<R>/<R>_direct_emissions.csv`.
+- Produces: `run_halfyear(region, inputs_dir, history_path, out_dir, epochs=None) -> Path` and a CLI
+  `run_halfyear.py REGION --inputs DIR --history FILE --out DIR [--epochs N]`.
+  - It writes `OUT/<R>/H1/` and `OUT/<R>/H2/`: every variant's `<R>_direct_168hr_CI_forecasts_<variant>_0.csv`,
+    the concordance summary, and `chosen_variant.txt`.
+  - It also writes `OUT/<R>/merged/<R>_2023_<variant>.csv` per variant, with columns `datetime`,
+    `carbon_intensity_actual` and `avg_carbon_intensity_forecast`, one 168-hour block per start day.
+  - It writes `done` last.
+
+- [ ] **Step 1: Write the failing tests**, using the fake-tier pattern of `tests/test_run_retrain.py`.
+  - `test_halfyear_chunks`: on a small fake history, H1's test blocks start 2023-01-01..06-30 and H2's start
+    2023-07-01 to the capped end. No training or validation row is on or after the chunk's `test_start`.
+  - `test_halfyear_merged`: each variant's merged file has the H1 blocks followed by the H2 blocks, with no
+    overlap or gap.
+  - `test_halfyear_skips_done` and `test_halfyear_redoes_without_done`.
+  - `test_halfyear_target_is_carbon_intensity`: the `START_COL` guard, as in `run_date`.
+- [ ] **Step 2:** Run them. Expected: FAIL (no module).
+- [ ] **Step 3: Implement `run_halfyear`.** It creates tier 2's folders, as `run_date` does.
+- [ ] **Step 4:** Run the full suite. Expected: all pass.
+- [ ] **Step 5: Local smoke run.**
+  - Run AECI with `--epochs 2` and a short eps list, against its history copied from the PVC.
+  - Expected: both chunks are written, and the merged file has one block per day of 2023 up to the cap.
+- [ ] **Step 6:** Commit, update `docs/CARBONCAST_RETRAIN_DATA.md` (layout of `halfyear/`), and open the PR.
+
+### Task 13: Image and Jobs (`sarimax_concordance`, one MR)
+
+- [ ] **Step 1:** Add `run_halfyear.py` and the biweekly date file to `sync_carboncast_retrain.sh`'s list.
+- [ ] **Step 2: `k8s/carboncast_halfyear_job.yaml`.**
+  - Indexed, one pod per region (49), output to `/spatial-rook/carboncast_retrain/halfyear/`.
+  - 4 CPU with `*_NUM_THREADS=4` and 2 GiB, both until the AECI pilot measures them. Node exclusion,
+    `backoffLimitPerIndex: 0`.
+- [ ] **Step 3: Biweekly date Jobs.**
+  - Four manifests from `carboncast_retrain_date_job.yaml`, with `DATES` set to the 26 dates and `REGION_OFFSET`
+    and `completions` split so that each Job has at most 400 pods (13 or 12 regions each).
+  - The history Job for the 7 regions: `REGIONS` set to those 7.
+- [ ] **Step 4:** Open the MR, and wait for the merge and a green pipeline.
+
+### Task 14: Runs (each manifest approved first)
+
+- [ ] **Step 1:** Task 11 steps 1-5, which needs the history Job from Task 13.
+- [ ] **Step 2: H1/H2 pilot, AECI only.**
+  - Measure time and peak memory, and resize if needed.
+  - Compare its H1/H2 baseline MAPE with the 2026-11-28 run's, by eye only (that run's weather was bad).
+- [ ] **Step 3: H1/H2 for all 49.**
+  - Expected: 49 `done` markers.
+  - Copy the results to `nautilus_runs/carboncast_retrain/halfyear/`, with a README like `dates/README.md`.
+- [ ] **Step 4: The 26 dates for 49 regions,** as four Jobs.
+  - The 42 results for 2023-07-17 already exist and are skipped by `done`.
+  - Expected: 1,274 `done` markers.
+- [ ] **Step 5:** Delete each finished Job, copy the forecasts to `nautilus_runs/carboncast_retrain/dates/`, and
+  update its README for 49 regions and the 26 dates.
