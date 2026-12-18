@@ -352,9 +352,10 @@ def test_regions():
     - **Same signal:** the 2021 wind forecast's correlation with LiteCast's 2021 wind generation (first 24 hours
       of each block) is within about 0.15 of the 2022-2023 correlation (PACW 0.30, MISO 0.58, ERCO 0.61, FI
       0.72, HR 0.72, RS 0.48, SE 0.84; a region with no wind column is skipped).
-    - A region that fails stops here and is reported to the user. Its 2021 weather is re-aggregated with the box
-      its 2022-2023 file used; nothing needs downloading again, because the downloaded GRIB tars hold a wider
-      area.
+    - A region that fails stops here and is reported to the user. The downloaded tars are cropped to each
+      region's box (`s3_download.crop_command`), so fixing a wrong box means downloading that region's 2021 again
+      with the box its 2022-2023 file used (`s3_download.py` with `WEATHER_REGIONS` set to the region), then
+      aggregating it.
 - [ ] **Step 2: Prepare the inputs.**
   - Run `prepare_litecast_data.py` for PACW, MISO, ERCO, FI, HR, RS and SE, with
     `--litecast-root ../sarimax_concordance/data` and `--weather2223-root ../sarimax_concordance/data`.
