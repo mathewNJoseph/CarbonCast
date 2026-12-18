@@ -308,9 +308,10 @@ def test_regions():
 6. **The seeded draw run twice, or on another numpy.** Expect the same 26 dates. The committed file is the source,
    and the test pins its contents.
 7. **A history that ends before 2023-12-17.** Expect `run_date` for 2023-12-18 to fail through `tier2_inputs`'
-   missing-day check, not to forecast from a shorter history. Expect `run_halfyear` to cap H2 with
+   missing-day check, not to forecast from a shorter history. Expect the six-month run to cap H2 with
    `cut_chunk`'s warning. (Tasks 12 and 13)
-8. **A region rerun after a partial H1/H2 run.** Expect it to be redone unless `done` exists. (Task 12)
+8. **A region rerun after a partial H1/H2 run.** Expect it to be redone unless `done` exists, which the Job's
+   script writes only on success. (Task 13)
 
 ### Task 10: Regions and the 26 dates
 
@@ -373,44 +374,42 @@ def test_regions():
     2022-01-01 to at least 2023-12-17.
   - If any history is short, stop and report to the user before Task 12.
 
-### Task 12: `run_halfyear.py`, H1/H2 2023 for one region
+### Task 12: H1/H2 2023 with `run_6month_forecasting.py`
+
+**Ruling (user, 2026-12-17):** adapt the existing runner instead of adding `run_halfyear.py`.
 
 **Files:**
-- Create: `scripts/run_halfyear.py`, `tests/test_run_halfyear.py`
-- Modify: `scripts/run_6month_forecasting.py` only if a helper needs to be importable without side effects.
+- Modify: `scripts/run_6month_forecasting.py` (`merge_forecast_results`)
+- Create: `tests/test_run_6month_merge.py`
 
 **Interfaces:**
-- Consumes: `make_date_config.tier2_config(base2, region, data_dir, out_dir, num_val_days, num_test_days)`;
-  `run_6month_forecasting.cut_chunk`, `CHUNKS`, and the merge logic; the history file
-  `history/<R>/history/<R>_168hr_forecasts_DA.csv`; prepared `inputs/<R>/<R>_direct_emissions.csv`.
-- Produces: `run_halfyear(region, inputs_dir, history_path, out_dir, epochs=None) -> Path` and a CLI
-  `run_halfyear.py REGION --inputs DIR --history FILE --out DIR [--epochs N]`.
-  - It writes `OUT/<R>/H1/` and `OUT/<R>/H2/`: every variant's `<R>_direct_168hr_CI_forecasts_<variant>_0.csv`,
-    the concordance summary, and `chosen_variant.txt`.
-  - It also writes `OUT/<R>/merged/<R>_2023_<variant>.csv` per variant, with columns `datetime`,
-    `carbon_intensity_actual` and `avg_carbon_intensity_forecast`, one 168-hour block per start day.
-  - It writes `done` last.
+- Produces: `merge_forecast_results(region, forecast_type, iteration) -> str`, which returns the default merged
+  path as before. It also writes `..._merged_2023_<variant>.csv` for every variant in H1's concordance summary,
+  and `..._merged_2023_chosen.csv` (H1's chosen variant, then H2's).
+- The pod's working folder: `data/<R>/<R>_direct_emissions.csv` (prepared emissions) and
+  `data/<R>/<R>_168hr_forecasts_DA.csv` (the tier-1 history), and `src/secondTierConfig_<R>.json` from
+  `make_region_config.py <base> <R> <out> --solvers slsqp_output --eps 0 0.01 0.1 0.25 0.5 0.75 1`.
 
-- [ ] **Step 1: Write the failing tests**, using the fake-tier pattern of `tests/test_run_retrain.py`.
-  - `test_halfyear_chunks`: on a small fake history, H1's test blocks start 2023-01-01..06-30 and H2's start
-    2023-07-01 to the capped end. No training or validation row is on or after the chunk's `test_start`.
-  - `test_halfyear_merged`: each variant's merged file has the H1 blocks followed by the H2 blocks, with no
-    overlap or gap.
-  - `test_halfyear_skips_done` and `test_halfyear_redoes_without_done`.
-  - `test_halfyear_target_is_carbon_intensity`: the `START_COL` guard, as in `run_date`.
-- [ ] **Step 2:** Run them. Expected: FAIL (no module).
-- [ ] **Step 3: Implement `run_halfyear`.** It creates tier 2's folders, as `run_date` does.
+- [ ] **Step 1: Write the failing tests.**
+  - `test_merge_every_variant`
+  - `test_merge_chosen_per_chunk`
+  - `test_merge_without_concordance` (default output only, as before)
+  - `test_merge_variant_missing_from_h2`
+- [ ] **Step 2:** Run them. Expected: the three concordance tests FAIL.
+- [ ] **Step 3: Implement** the merge loop.
 - [ ] **Step 4:** Run the full suite. Expected: all pass.
-- [ ] **Step 5: Local smoke run.**
-  - Run AECI with `--epochs 2` and a short eps list, against its history copied from the PVC.
-  - Expected: both chunks are written, and the merged file has one block per day of 2023 up to the cap.
-- [ ] **Step 6:** Commit, update `docs/CARBONCAST_RETRAIN_DATA.md` (layout of `halfyear/`), and open the PR.
+- [ ] **Step 5: Local smoke run.** Stage AECI in a working copy, as the pod will, and run 1 epoch with eps 0 and
+  0.25. Expected: both chunks run, and the merged files have one block per start day of 2023 up to the cap.
+- [ ] **Step 6:** Update `docs/CARBONCAST_RETRAIN_DATA.md` and open the PR.
 
 ### Task 13: Image and Jobs (`sarimax_concordance`, one MR)
 
-- [ ] **Step 1:** Add `run_halfyear.py` and the biweekly date file to `sync_carboncast_retrain.sh`'s list.
+- [ ] **Step 1:** Add `make_biweekly_dates.py` and the biweekly date file to `sync_carboncast_retrain.sh`'s list.
 - [ ] **Step 2: `k8s/carboncast_halfyear_job.yaml`.**
   - Indexed, one pod per region (49), output to `/spatial-rook/carboncast_retrain/halfyear/`.
+  - The pod stages `data/<R>/` from the inputs and the history, writes the config with `make_region_config.py`,
+    runs `run_6month_forecasting.py`, copies `CI_forecast_data/<R>/` and the models to the PVC, and writes `done`
+    only on success. This follows `carboncast_tier2_concordance_job.yaml`.
   - 4 CPU with `*_NUM_THREADS=4` and 2 GiB, both until the AECI pilot measures them. Node exclusion,
     `backoffLimitPerIndex: 0`.
 - [ ] **Step 3: Biweekly date Jobs.**

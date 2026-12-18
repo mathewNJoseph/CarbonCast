@@ -1,7 +1,8 @@
 # CarbonCast retrained at each LiteCast date: where the forecasts are
 
 CarbonCast forecasts for comparison with LiteCast forecast for forecast: both tiers retrained on everything before
-each forecast date D, at D 00:00 UTC, for 42 regions. Design:
+each forecast date D, at D 00:00 UTC, for 49 regions (42 until 2026-12-17), and a six-month H1/H2 2023 run of
+tier 2. Design:
 `docs/superpowers/specs/2026-12-12-litecast-matched-retraining-design.md`.
 
 ## Forecasts
@@ -25,6 +26,27 @@ dates/<REGION>/<YYYYMMDD>/<REGION>_<YYYYMMDD>_ci_forecast.csv
 - **Also kept:** tier 1's per-source forecasts (`<R>_ANN_<source>_iter0.csv`), its forecast block for D
   (`<R>_168hr_forecasts_DA_<YYYYMMDD>.csv`), both configs, both tiers' saved models, and `done` (written last).
 
+## Six-month H1/H2 2023 forecasts
+
+`halfyear/<REGION>/`, made by `scripts/run_6month_forecasting.py` in a working folder whose
+`data/<R>/<R>_168hr_forecasts_DA.csv` is the region's tier-1 history and whose `data/<R>/<R>_direct_emissions.csv`
+is the prepared emissions:
+
+| Chunk | Train | Validate | Forecast start days |
+| --- | --- | --- | --- |
+| H1 | Jan-Jun 2022 | Jul-Dec 2022 | 2023-01-01 to 2023-06-30 |
+| H2 | Jul-Dec 2022 | Jan-Jun 2023 | 2023-07-01 to the last day the history and actuals support (2023-12-28) |
+
+- **`CI_forecast_data/`:** per chunk, every variant's forecast
+  (`<R>_direct_168hr_CI_forecasts_H1_<variant>_0.csv`: the baseline plus SLSQP output at the 7 eps), the default
+  output (`..._H1_0.csv`, the baseline) and the concordance summary (which variant that chunk chose on
+  validation).
+- **Merged:** `..._merged_2023_<variant>.csv`, H1's blocks then H2's, one 168-hour block per start day, with the
+  columns `datetime`, `carbon_intensity_actual` and `avg_carbon_intensity_forecast`. There is one file per
+  variant, plus `..._merged_2023_chosen.csv` (each chunk's chosen variant) and `..._merged_2023.csv` (the default
+  output).
+- **Also kept:** `saved_second_tier_models/`, and `done`, written by the Job only when the run succeeded.
+
 ## Tier 2's input history
 
 `history/<REGION>/history/<REGION>_168hr_forecasts_DA.csv`: tier 1's six-month schedule (train on 2021, forecast
@@ -37,13 +59,18 @@ H1 2022, retrain, ..., H2 2023), one 168-hour block per issue day. Tier 2 at D l
 | --- | --- | --- |
 | pilot | 2023-05-12 | the first of the five |
 | five | 2023-05-12, 2023-06-27, 2023-07-14, 2023-07-17, 2023-08-01 | the midnight starts among LiteCast's 120 evaluation starts (`eval_dates_120.txt`) |
-| thirty | 30 days, 2023-01-11 to 2023-12-10 (`scripts/retrain_dates_thirty.txt`) | LiteCast's every-hour run, batch 1 (`hourly_days.txt`) |
+| thirty | 30 days, 2023-01-11 to 2023-12-10 (`scripts/retrain_dates_thirty.txt`) | LiteCast's every-hour run, batch 1 (`hourly_days.txt`). Not run: replaced by biweekly |
+| biweekly | 26 days, 2023-01-04 to 2023-12-18 (`scripts/retrain_dates_biweekly.txt`) | **The evaluation dates** from 2026-12-17: one seeded day in every other week of 2023 (`scripts/make_biweekly_dates.py`), the same in every region |
 
 ## Regions
 
-`scripts/retrain_regions.txt`: LiteCast's 44 evaluation regions without PACW (no 2021 generation data) and MISO
-(its CarbonCast source list lacks nuclear). Each region's sources are LiteCast's file's columns. No region uses the
-grid operator's day-ahead solar and wind forecasts yet.
+`scripts/retrain_regions.txt`: the 49 regions of LiteCast's daily run
+(`sarimax_concordance/src_clean/daily_2023/days.py`). These are its 44 evaluation regions plus ERCO, FI, HR, RS and
+SE. The five-date run used the 42 without PACW and MISO. The data for the 7 added regions is in
+`sarimax_concordance/data`.
+
+Each region's sources are its LiteCast file's columns. For example, MISO has nuclear and no oil, unlike its
+CarbonCast config. No region uses the grid operator's day-ahead solar and wind forecasts yet.
 
 ## Running
 
@@ -51,6 +78,9 @@ grid operator's day-ahead solar and wind forecasts yet.
 python scripts/prepare_litecast_data.py --litecast-root ... --weather2021-root ... --weather2223-root ... --out-root inputs
 python scripts/run_history.py REGION --inputs inputs --out out
 python scripts/run_date.py REGION 2023-05-12 --inputs inputs --history out/REGION/history/REGION_168hr_forecasts_DA.csv --out out
+# H1/H2 2023, in a folder with data/REGION/ staged from inputs/REGION/REGION_direct_emissions.csv and the history:
+python scripts/make_region_config.py src/secondTierConfig.json REGION src/secondTierConfig_REGION.json --solvers slsqp_output --eps 0 0.01 0.1 0.25 0.5 0.75 1
+python scripts/run_6month_forecasting.py src/secondTierConfig_REGION.json --direct --region REGION
 ```
 On Nautilus these run as Indexed Jobs (`sarimax_concordance/k8s/carboncast_history_job.yaml`,
 `carboncast_retrain_date_job.yaml`).

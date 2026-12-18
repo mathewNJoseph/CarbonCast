@@ -28,6 +28,8 @@ FIVE_DATES = ["2023-05-12", "2023-06-27", "2023-07-14", "2023-07-17", "2023-08-0
 # The days of LiteCast's every-hour run, batch 1 (eval_2023/data/hourly_days.txt), copied so the image needs no
 # second repo.
 THIRTY_DATES_FILE = os.path.join(HERE, "retrain_dates_thirty.txt")
+# The 26 evaluation dates (2026-12-17), written by make_biweekly_dates.py.
+BIWEEKLY_DATES_FILE = os.path.join(HERE, "retrain_dates_biweekly.txt")
 REGIONS_FILE = os.path.join(HERE, "retrain_regions.txt")
 
 
@@ -54,15 +56,18 @@ def _read_lines(path):
 
 
 def dates_for(step: str) -> list[pd.Timestamp]:
-    """The forecast dates of a step: "pilot" (1), "five" (5) or "thirty" (30)."""
+    """The forecast dates of a step: "pilot" (1), "five" (5), "thirty" (30, not run) or "biweekly" (26, the
+    evaluation dates)."""
     if step == "pilot":
         days = FIVE_DATES[:1]
     elif step == "five":
         days = FIVE_DATES
     elif step == "thirty":
         days = _read_lines(THIRTY_DATES_FILE)
+    elif step == "biweekly":
+        days = _read_lines(BIWEEKLY_DATES_FILE)
     else:
-        raise ValueError(f"unknown step {step!r}: pilot, five or thirty")
+        raise ValueError(f"unknown step {step!r}: pilot, five, thirty or biweekly")
     dates = [pd.Timestamp(d) for d in days]
     for d in dates:
         check_date(d)
@@ -70,5 +75,6 @@ def dates_for(step: str) -> list[pd.Timestamp]:
 
 
 def regions() -> list[str]:
-    """The 42 regions: LiteCast's 44 evaluation regions without PACW and MISO."""
+    """The 49 regions of LiteCast's daily run (sarimax_concordance/src_clean/daily_2023/days.py): its 44 evaluation
+    regions and the five rebuilt from published data (ERCO, FI, HR, RS, SE)."""
     return _read_lines(REGIONS_FILE)

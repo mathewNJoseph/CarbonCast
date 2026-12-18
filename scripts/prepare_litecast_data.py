@@ -93,7 +93,7 @@ def main(argv=None):
     parser.add_argument("--weather2021-root", required=True)
     parser.add_argument("--weather2223-root", required=True)
     parser.add_argument("--out-root", required=True)
-    parser.add_argument("regions", nargs="*", help="default: all 42")
+    parser.add_argument("regions", nargs="*", help="default: all 49")
     args = parser.parse_args(argv)
     for region in args.regions or regions():
         folder = prepare_region(region, args.litecast_root, args.weather2021_root, args.weather2223_root,
