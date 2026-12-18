@@ -295,14 +295,20 @@ This is tier 2 on the six-month split of `scripts/run_6month_forecasting.py` (`C
   two chunks merged into one 2023 file, as `merge_forecast_results` does.
 - This replaces the 2026-11-28 tier-2 run (`nautilus_runs/carboncast_tier2/`, 18 regions), which used the old
   `s3_tar_files` weather blocks. Those blocks have no lead-time variation.
-- **Code:** a new `scripts/run_halfyear.py`. For one region, it builds the tier-2 config with
-  `make_date_config.tier2_config`, points it at the prepared emissions and the history file, and runs both chunks
-  with `cut_chunk` and `secondTierForecasts`. A finished region gets a `done` marker, written last, and is skipped
-  on a rerun.
+- **Code (changed with the user, 2026-12-17):** the existing `scripts/run_6month_forecasting.py`, not a new
+  script. It reads `data/<R>/<R>_direct_emissions.csv` and `data/<R>/<R>_168hr_forecasts_DA.csv` from the folder
+  it runs in.
+  - Each pod stages a fresh `data/<R>/` from the prepared emissions and the region's tier-1 history. The fork's
+    own `data/` folder keeps the old weather blocks and is not used.
+  - The config comes from `make_region_config.py --solvers slsqp_output --eps ...`.
+  - The one code change: `merge_forecast_results` also merges every variant and `chosen` (each chunk's variant
+    chosen on validation), not just the default output.
+  - The Job's shell script writes `done` and copies the results, as the 2026-11-28 tier-2 Job did.
+  - H2's last test start is capped by `cut_chunk` at the last day the history and actuals support (2023-12-28
+    for AECI).
 - **Run:** one Indexed Job, one pod per region (49), on the same image. It is tier 2 only, sized from a single-region
   pilot (AECI).
-- **Check first:** each history's last forecast block. H2's last test day is the earlier of 2023-12-27 and that
-  block's day. The 2023-12-18 date needs a block for 2023-12-17.
+- **Check first:** each history's last forecast block. The 2023-12-18 date needs a block for 2023-12-17.
 
 ### Stage C: the 26 dates
 

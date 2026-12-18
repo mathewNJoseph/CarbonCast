@@ -245,75 +245,56 @@ def run_chunk_forecast(config_path, cef_type, load_saved_model, chunk_type):
         print(f"\n❌ {chunk_type} forecasting failed: {str(e)}")
         return False
 
+def _concatenate(h1_file, h2_file, merged_file):
+    """Write H1's forecast windows followed by H2's to merged_file. The 168-hour windows overlap on purpose and
+    stay in block order: sorting would break them up."""
+    for path in (h1_file, h2_file):
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"forecast file not found: {path}")
+    merged_df = pd.concat([pd.read_csv(h1_file), pd.read_csv(h2_file)], ignore_index=True)
+    merged_df.to_csv(merged_file, index=False)
+    print(f"Merged {h1_file} and {h2_file} into {merged_file} ({len(merged_df)} rows)")
+
+
+def _chosen_variant(summary_file):
+    """The variant a chunk chose on its validation half (chosen_on_val in its concordance summary)."""
+    summary = pd.read_csv(summary_file)
+    chosen = summary.loc[summary["chosen_on_val"].astype(bool), "variant"]
+    if len(chosen) != 1:
+        raise ValueError(f"{summary_file}: {len(chosen)} variants chosen on validation, not 1")
+    return chosen.iloc[0]
+
+
 def merge_forecast_results(region, forecast_type, iteration):
     """
-    Merge H1 and H2 forecast results preserving 168hr overlapping window structure.
-    For 168-hour forecasts, overlapping forecast windows are INTENTIONAL and must be preserved.
-    Simply concatenates both files to maintain the complete overlapping forecast structure.
-    
+    Merge H1 and H2 forecast results, keeping each file's 168-hour forecast windows in order (H1's, then H2's).
+
+    Writes CI_forecast_data/<R>/<R>_<type>_168hr_CI_forecasts_merged_2023.csv from the default output. When the
+    chunks ran the concordance version of tier 2, also writes ..._merged_2023_<variant>.csv for every variant in
+    H1's concordance summary (the baseline included) and ..._merged_2023_chosen.csv, which joins each chunk's
+    variant chosen on its own validation half.
+
     Args:
         region: Region code (e.g., 'AECI', 'TVA')
         forecast_type: Type of forecast ('direct' or 'lifecycle')
         iteration: Iteration number
-        
+
     Returns:
-        str: Path to the merged output file
+        str: Path to the merged default output
     """
-    print(f"Starting merge process for {region} {forecast_type} forecasts, iteration {iteration}")
-    
-    # Define file paths
-    h1_file = f"CI_forecast_data/{region}/{region}_{forecast_type}_168hr_CI_forecasts_H1_{iteration}.csv"
-    h2_file = f"CI_forecast_data/{region}/{region}_{forecast_type}_168hr_CI_forecasts_H2_{iteration}.csv"
-    merged_file = f"CI_forecast_data/{region}/{region}_{forecast_type}_168hr_CI_forecasts_merged_2023.csv"
-    
-    print(f"H1 file: {h1_file}")
-    print(f"H2 file: {h2_file}")
-    print(f"Output file: {merged_file}")
-    
-    # Check if input files exist
-    if not os.path.exists(h1_file):
-        raise FileNotFoundError(f"H1 file not found: {h1_file}")
-    if not os.path.exists(h2_file):
-        raise FileNotFoundError(f"H2 file not found: {h2_file}")
-    
-    # Read the files
-    print("Reading H1 and H2 files...")
-    h1_df = pd.read_csv(h1_file)
-    h2_df = pd.read_csv(h2_file)
-    
-    print(f"H1 original shape: {h1_df.shape}")
-    print(f"H2 original shape: {h2_df.shape}")
-    
-    # Convert datetime columns to datetime objects for proper sorting
-    h1_df['datetime'] = pd.to_datetime(h1_df['datetime'])
-    h2_df['datetime'] = pd.to_datetime(h2_df['datetime'])
-    
-    print(f"H1 date range: {h1_df['datetime'].min()} to {h1_df['datetime'].max()}")
-    print(f"H2 date range: {h2_df['datetime'].min()} to {h2_df['datetime'].max()}")
-    
-    # For 168hr forecasts: Keep ALL forecast windows from both files
-    # The overlapping timestamps are different forecast windows and MUST be preserved
-    print("Performing complete concatenation preserving all 168hr forecast windows...")
-    merged_df = pd.concat([h1_df, h2_df], ignore_index=True)
-    
-    # DO NOT SORT - preserve the original forecast window block structure
-    # Sorting would destroy the 168hr window grouping which is essential
-    
-    print(f"Merged shape after preserving all windows: {merged_df.shape}")
-    print(f"Merged date range: {merged_df['datetime'].min()} to {merged_df['datetime'].max()}")
-    
-    # Count overlapping timestamps (this is EXPECTED and CORRECT for 168hr forecasts)
-    duplicate_count = merged_df.duplicated(subset=['datetime']).sum()
-    print(f"Overlapping datetime entries: {duplicate_count} (EXPECTED for 168hr overlapping windows)")
-    
-    # Save the merged dataset
-    print(f"Saving merged dataset to: {merged_file}")
-    merged_df.to_csv(merged_file, index=False)
-    
-    print("Merge process completed successfully!")
-    print(f"Total forecast points: {len(merged_df)} (preserving all overlapping windows)")
-    print("✅ Complete 168hr overlapping forecast window structure preserved")
-    
+    prefix = f"CI_forecast_data/{region}/{region}_{forecast_type}_168hr_CI_forecasts"
+    merged_file = f"{prefix}_merged_2023.csv"
+    _concatenate(f"{prefix}_H1_{iteration}.csv", f"{prefix}_H2_{iteration}.csv", merged_file)
+
+    summaries = {chunk: f"{prefix}_{chunk}_concordance_summary_{iteration}.csv" for chunk in ("H1", "H2")}
+    if os.path.exists(summaries["H1"]):
+        for variant in pd.read_csv(summaries["H1"])["variant"]:
+            _concatenate(f"{prefix}_H1_{variant}_{iteration}.csv", f"{prefix}_H2_{variant}_{iteration}.csv",
+                         f"{prefix}_merged_2023_{variant}.csv")
+        h1_chosen, h2_chosen = (_chosen_variant(summaries[chunk]) for chunk in ("H1", "H2"))
+        _concatenate(f"{prefix}_H1_{h1_chosen}_{iteration}.csv", f"{prefix}_H2_{h2_chosen}_{iteration}.csv",
+                     f"{prefix}_merged_2023_chosen.csv")
+        print(f"Chosen on validation: {h1_chosen} in H1, {h2_chosen} in H2")
     return merged_file
 
 def cleanup_temporary_files(region):
