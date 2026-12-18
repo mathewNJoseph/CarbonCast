@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+from make_biweekly_dates import biweekly_dates
 from retrain_common import check_date, dates_for, regions, row_of
 
 
@@ -39,4 +40,22 @@ def test_unknown_step():
 
 def test_regions():
     r = regions()
-    assert len(r) == 42 and "PACW" not in r and "MISO" not in r and r == sorted(r)
+    assert len(r) == 49 and r == sorted(r)
+    assert {"PACW", "MISO", "ERCO", "FI", "HR", "RS", "SE"} <= set(r)
+
+
+BIWEEKLY = ["01-04", "01-15", "01-30", "02-13", "02-28", "03-12", "03-30", "04-12", "04-24", "05-11", "05-21",
+            "06-07", "06-19", "07-07", "07-17", "08-03", "08-15", "09-02", "09-10", "09-25", "10-09", "10-25",
+            "11-07", "11-24", "12-04", "12-18"]
+
+
+def test_biweekly_dates():
+    dates = dates_for("biweekly")
+    assert [d.strftime("%m-%d") for d in dates] == BIWEEKLY
+    for i, d in enumerate(dates):
+        week_start = pd.Timestamp("2023-01-01") + pd.Timedelta(days=14 * i)
+        assert week_start <= d < week_start + pd.Timedelta(days=7)
+
+
+def test_biweekly_draw_matches_file():
+    assert biweekly_dates() == dates_for("biweekly")
