@@ -72,6 +72,20 @@ SE. The five-date run used the 42 without PACW and MISO. The data for the 7 adde
 Each region's sources are its LiteCast file's columns. For example, MISO has nuclear and no oil, unlike its
 CarbonCast config. No region uses the grid operator's day-ahead solar and wind forecasts yet.
 
+Notes on the 7 regions added on 2026-12-17:
+- **Weather:** their 2021 weather is from the `weather-data` PVC (`retraining_archive/<R>/2021/`), where ERCO's
+  folder is named `ERCOT`. It passed the structure, New-Year and wind checks against the 2022-2023 files (plan Task
+  11). It is in `s3://mathew_ucsc/carboncast_retrain/weather_2021_new7.tar.gz`, with ERCO under `ERCOT/`.
+- **ERCO's start:** its LiteCast file starts at 2019-01-01 07:00. `prepare_litecast_data.py` fills the 7 missing
+  hours from 07:00's values. Neither tier reads anything before 2021.
+- **Sources that start late:** these are zero in LiteCast's file until partway through:
+  - RS wind (until 2022, about 1.6% of generation);
+  - SE solar (until 2022, about 0.5%);
+  - FI solar (until 2023, about 0.4%).
+
+  Tier 1's models for them forecast about zero until they retrain on data with generation. LiteCast's carbon
+  intensity comes from the same files.
+
 ## Running
 
 ```
