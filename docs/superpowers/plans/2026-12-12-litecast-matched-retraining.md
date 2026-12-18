@@ -342,6 +342,19 @@ def test_regions():
 - [ ] **Step 1: 2021 weather.**
   - Show a short pod manifest that mounts `weather-data` read-only. List `retraining_archive/` for the 7 regions
     (ERCO may be `ERCOT`), copy their `2021/<R>_aggregated_weather_data.csv` locally, and delete the pod.
+  - Check every 2021 file before Step 2:
+    - **Structure:** 365 blocks of 168 rows, each starting at 00:00, with no NaN, and the same valid hour differing
+      across blocks (about 99.7%, as in the 2022-2023 files). A file whose blocks repeat values is the old defect.
+    - **Same area as 2022-2023:** the 2022-2023 files for FI, HR, RS and SE came from the user's rebuild, but 2021
+      came from the download's region boxes. For each variable, the mean of the first 24 hours of the blocks for
+      2021-12-25..31 and for 2022-01-01..07 should differ by no more than they do between 2022-12-25..31 and
+      2023-01-01..07, give or take a few kelvin or m/s.
+    - **Same signal:** the 2021 wind forecast's correlation with LiteCast's 2021 wind generation (first 24 hours
+      of each block) is within about 0.15 of the 2022-2023 correlation (PACW 0.30, MISO 0.58, ERCO 0.61, FI
+      0.72, HR 0.72, RS 0.48, SE 0.84; a region with no wind column is skipped).
+    - A region that fails stops here and is reported to the user. Its 2021 weather is re-aggregated with the box
+      its 2022-2023 file used; nothing needs downloading again, because the downloaded GRIB tars hold a wider
+      area.
 - [ ] **Step 2: Prepare the inputs.**
   - Run `prepare_litecast_data.py` for PACW, MISO, ERCO, FI, HR, RS and SE, with
     `--litecast-root ../sarimax_concordance/data` and `--weather2223-root ../sarimax_concordance/data`.
