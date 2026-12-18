@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from retrain_common import DATA_START, HORIZON_HOURS, regions
+from retrain_common import DATA_START, HORIZON_HOURS, TIER1_TRAIN_START, regions
 
 DATA_END = pd.Timestamp("2024-01-03 23:00")
 WEATHER_FIRST_DAY = pd.Timestamp("2021-01-01")
@@ -33,6 +33,17 @@ def split_litecast(path):
     df = pd.read_csv(path)
     df = df.drop(columns=[c for c in df.columns if c.startswith("Unnamed")])   # a saved index, not data
     df["UTC time"] = pd.to_datetime(df["UTC time"])
+    first = df["UTC time"].iloc[0]
+    if first > DATA_START:
+        # Row numbers count from DATA_START, but neither tier reads anything before TIER1_TRAIN_START, so hours
+        # missing only at the very start (ERCO's file starts at 2019-01-01 07:00) are filled from the first hour.
+        if first > TIER1_TRAIN_START:
+            raise ValueError(f"{path}: starts at {first}, after {TIER1_TRAIN_START}, the first hour tier 1 trains on")
+        lead = pd.date_range(DATA_START, first - pd.Timedelta(hours=1), freq="h")
+        filler = pd.DataFrame([df.iloc[0]] * len(lead)).assign(**{"UTC time": lead})
+        df = pd.concat([filler, df], ignore_index=True)
+        print(f"{path}: filled {len(lead)} hours before {first} from that hour (never read: before "
+              f"{TIER1_TRAIN_START.date()})")
     expected = pd.date_range(DATA_START, DATA_END, freq="h")
     hours = pd.DatetimeIndex(df["UTC time"])
     if not hours.equals(expected):

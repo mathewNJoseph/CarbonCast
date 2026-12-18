@@ -51,6 +51,20 @@ def test_split_rejects_a_missing_hour(tmp_path):
         split_litecast(litecast_file(tmp_path / "x.csv", hours=hours))
 
 
+def test_split_fills_leading_hours_before_training(tmp_path):
+    # ERCO's file starts at 2019-01-01 07:00 (a local-time start). Neither tier reads anything before 2021.
+    prod, emis, _ = split_litecast(litecast_file(tmp_path / "x.csv", hours=HOURS[7:]))
+    assert len(prod) == len(emis) == 43896
+    assert pd.DatetimeIndex(emis["UTC time"]).equals(pd.DatetimeIndex(HOURS))
+    first = emis.iloc[7]
+    assert (emis.iloc[:7].drop(columns="UTC time") == first.drop("UTC time")).all().all()
+
+
+def test_split_rejects_leading_hours_from_training(tmp_path):
+    with pytest.raises(ValueError, match="2021-01-01 00:00"):
+        split_litecast(litecast_file(tmp_path / "x.csv", hours=HOURS[HOURS >= "2021-01-01 01:00"]))
+
+
 def test_split_rejects_nan_carbon_intensity(tmp_path):
     path = litecast_file(tmp_path / "x.csv")
     df = pd.read_csv(path)
