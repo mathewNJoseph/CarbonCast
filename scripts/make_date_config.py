@@ -32,10 +32,24 @@ def date_period(d) -> dict:
                                    "OUT_FILE_SUFFIX": f"{d:%Y%m%d}"}}
 
 
-def tier1_config(base1: dict, region: str, sources: list, inputs_dir: str, out_dir: str, periods: dict) -> dict:
+def fit_period(fit, name: str) -> dict:
+    """One period for a training-window fit (window_split.Fit): trains from fit.train_start up to
+    fit.forecast_first and forecasts every day from fit.forecast_first to fit.forecast_last."""
+    days = (fit.forecast_last - fit.forecast_first).days + 1
+    return {f"PERIOD_{name}": {"DATASET_START": row_of(fit.train_start),
+                               "DATASET_LIMITER": row_of(fit.forecast_last) + 24,
+                               "NUM_TEST_DAYS": days,
+                               "OUT_FILE_SUFFIX": name}}
+
+
+def tier1_config(base1: dict, region: str, sources: list, inputs_dir: str, out_dir: str, periods: dict,
+                 num_val_days: int | None = None) -> dict:
     """The base tier 1 config set up to run region from inputs_dir/<R>/ (prepare_litecast_data's files) over
-    periods, writing everything under out_dir."""
+    periods, writing everything under out_dir. num_val_days, when given, replaces the base config's NUM_VAL_DAYS,
+    which tier 1 applies to every period."""
     config = copy.deepcopy(base1)
+    if num_val_days is not None:
+        config["NUM_VAL_DAYS"] = int(num_val_days)
     config["REGION"] = [region]
     config["TRAIN_TEST_PERIOD"] = copy.deepcopy(periods)
     config["SAVED_MODEL_LOCATION"] = os.path.join(out_dir, "saved_first_tier_models") + "/"

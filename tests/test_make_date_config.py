@@ -72,3 +72,33 @@ def test_tier2_config(tmp_path):
     assert config["DIRECT_SAVED_MODEL_LOCATION"].startswith(str(tmp_path / "out"))
     assert config["FPL"]["NUM_FORECAST_FEATURES"] == 5 + 2
     assert (config["NUM_VAL_DAYS"], config["NUM_TEST_DAYS"]) == (90, 1)
+
+
+from make_date_config import fit_period
+from retrain_common import row_of
+from window_split import window_split
+
+
+def test_fit_period_rows():
+    f = window_split("2023-12-18", 730).fits[0]
+    p = next(iter(fit_period(f, "fit1").values()))
+    assert p["DATASET_START"] == row_of("2021-12-18")
+    assert p["DATASET_LIMITER"] == row_of(f.forecast_last) + 24
+    assert p["NUM_TEST_DAYS"] == 146
+    assert p["OUT_FILE_SUFFIX"] == "fit1"
+
+
+def test_the_fit_at_D_matches_date_period_but_for_its_start():
+    f = window_split("2023-05-11", 91).fits[3]
+    p, q = next(iter(fit_period(f, "x").values())), next(iter(date_period("2023-05-11").values()))
+    assert (p["DATASET_LIMITER"], p["NUM_TEST_DAYS"]) == (q["DATASET_LIMITER"], 1)
+    assert p["DATASET_START"] == row_of("2023-02-09")
+
+
+def test_tier1_config_sets_validation_days_only_when_given(tmp_path):
+    periods = date_period(pd.Timestamp("2023-05-12"))
+    b = base("firstTierConfig.json")
+    given = tier1_config(b, "FPL", ["oil"], "inputs", str(tmp_path), periods, num_val_days=11)
+    omitted = tier1_config(b, "FPL", ["oil"], "inputs", str(tmp_path), periods)
+    assert given["NUM_VAL_DAYS"] == 11
+    assert omitted["NUM_VAL_DAYS"] == b["NUM_VAL_DAYS"] == 30

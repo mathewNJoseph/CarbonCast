@@ -68,3 +68,13 @@ def test_tier2_inputs_rejects_a_fresh_block_for_another_day():
     with pytest.raises(ValueError, match="2023-05-13"):
         tier2_inputs(emissions(), forecast_blocks("2022-01-01", "2023-12-31"),
                      forecast_blocks("2023-05-13", "2023-05-13"), D)
+
+
+def test_a_window_sets_tier2s_start_and_validation():
+    from window_split import window_split
+    s = window_split(D, 91)
+    history = forecast_blocks(s.tier2_train_start, D - pd.Timedelta(days=1))    # only what the fits forecast
+    em_cut, fc_cut, val, test = tier2_inputs(emissions(), history, forecast_blocks(D, D, value=-1.0), D,
+                                             train_start=s.tier2_train_start, val_days=s.tier2_val)
+    assert em_cut.index[0] == s.tier2_train_start and (val, test) == (18, 1)
+    assert len(fc_cut) == (37 + 18 + 1) * BLOCK
