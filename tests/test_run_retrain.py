@@ -148,3 +148,62 @@ def test_run_history_writes_the_history(tmp_path, monkeypatch):
     assert len(calls[0]["TRAIN_TEST_PERIOD"]) == 4
     rh.run_history("X", tmp_path / "inputs", tmp_path / "out")
     assert len(calls) == 1                                        # already there: not rerun
+
+
+from make_date_config import fit_period
+from window_split import window_split
+
+
+def test_a_window_runs_four_tier1_fits_then_tier2(setup, monkeypatch):
+    inputs, _, out, t1, t2 = setup
+    s = window_split(D, 91)
+    first_rows, fake = [], rd.st.runSecondTier
+
+    def recording(config_path, *args):     # tier 2's input lives in run_date's temporary folder
+        with open(config_path) as f:
+            name = json5.load(f)["X"]["DIRECT_CEF_IN_FILE_NAME"]
+        first_rows.append(pd.read_csv(name, parse_dates=["UTC time"])["UTC time"].iloc[0])
+        fake(config_path, *args)
+    monkeypatch.setattr(rd.st, "runSecondTier", recording)
+    path = rd.run_date("X", D, inputs, None, out, window_days=91)
+    assert [c["TRAIN_TEST_PERIOD"] for c in t1] == [fit_period(f, f"fit{k}") for k, f in enumerate(s.fits, 1)]
+    assert [c["NUM_VAL_DAYS"] for c in t1] == [5, 8, 11, 14]       # 15% of 36, 54, 73 and 91 days
+    config, _ = t2[0]
+    assert (config["NUM_VAL_DAYS"], config["NUM_TEST_DAYS"]) == (18, 1)
+    assert first_rows == [s.tier2_train_start]
+    folder = path.parent
+    assert (folder / "done").exists() and len(pd.read_csv(path)) == 168
+    window = json.loads((folder / "window.json").read_text())
+    assert (window["window_days"], window["tier1_alone"], window["tier2_train"], window["tier2_val"]) == (91, 36, 37, 18)
+    for k in range(1, 5):
+        assert (folder / f"tier1_fit{k}_config.json").exists()
+    for k in range(1, 4):
+        assert (folder / f"X_168hr_forecasts_DA_fit{k}.csv").exists()
+    assert not (folder / "tier1_config.json").exists()
+
+
+def test_a_gap_in_a_fits_forecasts_fails_naming_the_day(tmp_path, monkeypatch):
+    s = window_split(D, 91)
+    gap = s.fits[1].forecast_first + pd.Timedelta(days=2)
+    monkeypatch.setattr(rd.ft, "runFirstTier", fake_tier1([], skip_day=gap))
+    monkeypatch.setattr(rd.st, "runSecondTier", fake_tier2([]))
+    with pytest.raises(ValueError, match=str(gap.date())):
+        rd.run_date("X", D, make_inputs(tmp_path / "inputs"), None, tmp_path / "out", window_days=91)
+    assert not (tmp_path / "out" / "X" / "20230512" / "done").exists()
+
+
+def test_two_lengths_write_separate_folders(setup):
+    inputs, _, out, _, _ = setup
+    a = rd.run_date("X", D, inputs, None, out / "w21", window_days=21)
+    b = rd.run_date("X", D, inputs, None, out / "w42", window_days=42)
+    assert (a.parent / "done").exists() and (b.parent / "done").exists() and a.parent != b.parent
+    assert json.loads((a.parent / "window.json").read_text())["window_days"] == 21
+    assert json.loads((b.parent / "window.json").read_text())["window_days"] == 42
+
+
+def test_the_command_line_needs_a_history_only_without_a_window(setup):
+    inputs, _, out, _, _ = setup
+    with pytest.raises(SystemExit):
+        rd.main(["X", "2023-05-12", "--inputs", str(inputs), "--out", str(out)])
+    rd.main(["X", "2023-05-12", "--inputs", str(inputs), "--out", str(out), "--window-days", "21"])
+    assert (out / "X" / "20230512" / "done").exists()
