@@ -218,3 +218,12 @@ def test_a_finished_folder_from_another_length_or_mode_is_refused(setup):
         rd.run_date("X", D, inputs, history, out)                     # same OUT, default mode
     assert rd.run_date("X", D, inputs, None, out, window_days=24).exists()   # the same length: skipped
     assert len(t1) == 4
+
+
+def test_the_command_line_refuses_a_history_with_a_window(setup, capsys):
+    inputs, history, out, t1, _ = setup
+    with pytest.raises(SystemExit):
+        rd.main(["X", "2023-05-12", "--inputs", str(inputs), "--out", str(out), "--history", str(history),
+                 "--window-days", "24"])
+    assert "--history is not used with --window-days" in capsys.readouterr().err
+    assert t1 == []                                                # nothing ran

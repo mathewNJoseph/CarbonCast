@@ -172,7 +172,7 @@ def main(argv=None):
     parser.add_argument("region")
     parser.add_argument("date")
     parser.add_argument("--inputs", required=True)
-    parser.add_argument("--history", help="run_history's forecasts; needed unless --window-days is given")
+    parser.add_argument("--history", help="run_history's forecasts; required without --window-days, refused with it")
     parser.add_argument("--window-days", type=int, default=None,
                         help="limit CarbonCast to the L days before the date (training-length experiment)")
     parser.add_argument("--out", required=True)
@@ -180,6 +180,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.window_days is None and args.history is None:
         parser.error("--history is required without --window-days")
+    if args.window_days is not None and args.history is not None:
+        parser.error("--history is not used with --window-days: the window's own tier 1 fits make tier 2's input")
     print(run_date(args.region, args.date, args.inputs, args.history, args.out, args.epochs, args.window_days))
 
 
