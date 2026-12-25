@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 from window_split import round_half_up, window_split
 
 # L: (tier 1 alone, tier 2 training, tier 2 validation, tier 1 validation in the first fit), the spec's table.
-TABLE = {21: (7, 7, 7, 3), 42: (17, 17, 8, 3), 91: (36, 37, 18, 5),
+TABLE = {24: (8, 8, 8, 3), 42: (17, 17, 8, 3), 91: (36, 37, 18, 5),
          182: (73, 73, 36, 11), 365: (146, 146, 73, 22), 730: (292, 292, 146, 44)}
 
 
@@ -50,6 +50,13 @@ def test_the_earliest_window_is_accepted_and_one_day_earlier_refused():
         window_split("2023-01-04", 1100)
 
 
-def test_windows_shorter_than_21_days_are_refused():
-    with pytest.raises(ValueError, match="21"):
-        window_split("2023-06-07", 20)
+def test_windows_shorter_than_24_days_are_refused():
+    with pytest.raises(ValueError, match="24"):
+        window_split("2023-06-07", 23)
+
+
+def test_tier2_gets_at_least_8_days_for_training_and_validation():
+    # Tier 2's concordance practice windows are 7 day-ahead predictions: n days give n - 7 of them.
+    for L in range(24, 60):
+        s = window_split("2023-06-07", L)
+        assert s.tier2_train >= 8 and s.tier2_val >= 8, L

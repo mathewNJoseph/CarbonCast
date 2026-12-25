@@ -194,10 +194,10 @@ def test_a_gap_in_a_fits_forecasts_fails_naming_the_day(tmp_path, monkeypatch):
 
 def test_two_lengths_write_separate_folders(setup):
     inputs, _, out, _, _ = setup
-    a = rd.run_date("X", D, inputs, None, out / "w21", window_days=21)
+    a = rd.run_date("X", D, inputs, None, out / "w24", window_days=24)
     b = rd.run_date("X", D, inputs, None, out / "w42", window_days=42)
     assert (a.parent / "done").exists() and (b.parent / "done").exists() and a.parent != b.parent
-    assert json.loads((a.parent / "window.json").read_text())["window_days"] == 21
+    assert json.loads((a.parent / "window.json").read_text())["window_days"] == 24
     assert json.loads((b.parent / "window.json").read_text())["window_days"] == 42
 
 
@@ -205,5 +205,5 @@ def test_the_command_line_needs_a_history_only_without_a_window(setup):
     inputs, _, out, _, _ = setup
     with pytest.raises(SystemExit):
         rd.main(["X", "2023-05-12", "--inputs", str(inputs), "--out", str(out)])
-    rd.main(["X", "2023-05-12", "--inputs", str(inputs), "--out", str(out), "--window-days", "21"])
+    rd.main(["X", "2023-05-12", "--inputs", str(inputs), "--out", str(out), "--window-days", "24"])
     assert (out / "X" / "20230512" / "done").exists()

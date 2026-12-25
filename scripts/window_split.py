@@ -4,9 +4,11 @@ The original CarbonCast's structure (BuildSys '22, section 4.1) scaled to the wi
 docs/superpowers/specs/2026-12-25-training-length-experiment-design.md. Days 1..L are the L days before D (day L is
 D - 1):
 
-- tier 2 validates on the last V = max(round(0.2 L), 7) days: tier 2 scores 7-day forecasts on validation, so fewer
-  than 7 days give none;
+- tier 2 validates on the last V = max(round(0.2 L), 8) days;
 - the rest is halved: tier 1 alone gets the first A days, tier 2 trains on the next T;
+- tier 2's training and validation each need at least 8 days: its concordance tuning scores "practice windows" of
+  7 day-ahead predictions (concordance_tier2.practice_windows), each predicting a day from the one before, so n
+  days give n - 7 windows. Hence L >= 24 (8 days each for tier 1 alone, tier 2's training and its validation);
 - tier 1 refits on a growing window (the paper's "retrain with new data", scaled): fit 1 trains on days 1..A and
   forecasts the first half of T, fit 2 trains on 1..A + T//2 and forecasts the rest of T, fit 3 trains on 1..A + T
   and forecasts the V validation days, fit 4 trains on 1..L and forecasts D. Every tier 1 forecast tier 2 learns or
@@ -21,8 +23,8 @@ import pandas as pd
 
 from retrain_common import TIER1_TRAIN_START, check_date
 
-MIN_WINDOW_DAYS = 21
-TIER2_VAL_SHARE, TIER2_MIN_VAL_DAYS = 0.2, 7
+MIN_WINDOW_DAYS = 24
+TIER2_VAL_SHARE, TIER2_MIN_DAYS = 0.2, 8
 TIER1_VAL_SHARE, TIER1_MIN_VAL_DAYS = 0.15, 3
 DAY = pd.Timedelta(days=1)
 
@@ -69,13 +71,13 @@ def window_split(d, window_days: int) -> WindowSplit:
     check_date(d)
     window_days = int(window_days)
     if window_days < MIN_WINDOW_DAYS:
-        raise ValueError(f"a window of {window_days} days is too short: the minimum is {MIN_WINDOW_DAYS} (7 days "
+        raise ValueError(f"a window of {window_days} days is too short: the minimum is {MIN_WINDOW_DAYS} (8 days "
                          f"each for tier 1, tier 2's training and tier 2's validation)")
     start = d - window_days * DAY
     if start < TIER1_TRAIN_START:
         raise ValueError(f"a {window_days}-day window before {d.date()} starts {start.date()}, before tier 1's "
                          f"inputs begin on {TIER1_TRAIN_START.date()}")
-    val = max(round_half_up(TIER2_VAL_SHARE * window_days), TIER2_MIN_VAL_DAYS)
+    val = max(round_half_up(TIER2_VAL_SHARE * window_days), TIER2_MIN_DAYS)
     alone = (window_days - val) // 2
     train = window_days - val - alone
     half = train // 2
