@@ -89,10 +89,10 @@ begin (2021-01-01), so 2 years is the maximum for all 26 dates.
 The 2026-12-18 run (tier 1 from 2021-01-01, tier 2 from 2022-01-01, history run for tier 2's inputs) is the
 "current CarbonCast" baseline at the same 26 dates and 49 regions.
 
-## Left open for the user
+## Decided (2026-12-25)
 
-- **Lengths:** 3 wk, 6 wk, 3 mo, 6 mo, 12 mo, 2 yr proposed.
-- **Scope and cost:** each (region, date, length) needs four tier 1 fits and one tier 2 run. All 49 regions ×
+- **Lengths:** 3 wk, 6 wk, 3 mo, 6 mo, 12 mo, 2 yr (21, 42, 91, 182, 365, 730 days).
+- **Scope:** all 49 regions × 26 dates × 6 lengths, after a pilot. Cost: each (region, date, length) needs four tier 1 fits and one tier 2 run. All 49 regions ×
   26 dates × 6 lengths is 7,644 runs, 6× as many as the 2026-12-18 run, each with four tier 1 fits instead of
   one (short windows train much faster, though). A smaller set of regions or dates may be enough; a pilot (one
   region, one date, all lengths) would measure the cost first.
