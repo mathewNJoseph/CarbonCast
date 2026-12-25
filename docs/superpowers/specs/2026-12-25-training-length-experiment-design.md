@@ -4,7 +4,7 @@ Status: draft, 2026-12-25, for the user's review.
 
 ## Intent
 
-Measure how CarbonCast's forecasts change with the amount of history it is given, from about 3 weeks up to
+Measure how CarbonCast's forecasts change with the amount of history it is given, from 24 days (about 3.5 weeks) up to
 2 years, at the shared evaluation dates. The comparison is with LiteCast, so the window must limit **all of
 CarbonCast**: tier 1 as well as tier 2. Giving tier 1 a year while tier 2 sees 3 weeks would not be a 3-week
 CarbonCast.
@@ -41,9 +41,12 @@ Approaches considered:
 
 For a window of L days before D (days numbered 1..L, day L is D − 1):
 
-- **Tier 2 validation:** the last V = max(round(0.2 L), 7) days. Seven days is the minimum: tier 2 validation
-  scores 7-day forecasts (`manipulateTestDataShape`), so n days give n − 6 scored forecasts, and fewer than 7 give
-  none (NaN `val_C`, then the IndexError seen with SPA).
+- **Tier 2 validation:** the last V = max(round(0.2 L), 8) days.
+- **Tier 2's 8-day floor** (found in the smoke run, 2026-12-25; the user chose a 24-day minimum window): tier 2's
+  concordance tuning scores "practice windows" of 7 day-ahead predictions (`concordance_tier2.practice_windows`),
+  each predicting a day from the one before, so n days give n − 7 windows. Training and validation each build
+  their own, so each needs at least 8 days; with 7 the tuning crashes on an empty array. (The validation
+  rollouts alone would need only 7.) The first draft had a 7-day floor and a 21-day minimum.
 - **The rest**, R = L − V, is halved: tier 1 alone gets the first ⌊R/2⌋ days (A), tier 2 training gets the next
   R − A days (T).
 - **Tier 1 fits** (growing window, the paper's "retrain with new data every six months", scaled):
@@ -56,14 +59,14 @@ For a window of L days before D (days numbered 1..L, day L is D − 1):
 
 | L | Tier 1 alone (A) | Tier 2 train (T) | Tier 2 val (V) | Tier 1 val, first fit |
 |---|---|---|---|---|
-| 3 weeks (21) | 7 | 7 | 7 | 3 |
+| 24 days | 8 | 8 | 8 | 3 |
 | 6 weeks (42) | 17 | 17 | 8 | 3 |
 | 3 months (91) | 36 | 37 | 18 | 5 |
 | 6 months (182) | 73 | 73 | 36 | 11 |
 | 12 months (365) | 146 | 146 | 73 | 22 |
 | 2 years (730) | 292 | 292 | 146 | 44 |
 
-From 3 months up the shares are the paper's 40/40/20. At 3 and 6 weeks the 7-day validation floor takes a larger
+From 3 months up the shares are the paper's 40/40/20. At 24 and 42 days the 8-day validation floor takes a larger
 share. At 2 years tier 1 refits every 146 days, close to the paper's six months.
 
 Example, L = 2 years, D = 2023-12-18: tier 1 alone 2021-12-18 – 2022-10-05; tier 2 training 2022-10-06 –
@@ -82,7 +85,7 @@ begin (2021-01-01), so 2 years is the maximum for all 26 dates.
   forecasts instead of the history file.
 - `run_date.py`: a `--window-days L` option that wires these together; without it, the current behaviour is
   unchanged.
-- Tests for the split table above, the 7-day floor and that every tier 1 forecast tier 2 sees is out-of-sample.
+- Tests for the split table above, the 8-day floors and that every tier 1 forecast tier 2 sees is out-of-sample.
 
 ## Baseline
 
@@ -91,7 +94,8 @@ The 2026-12-18 run (tier 1 from 2021-01-01, tier 2 from 2022-01-01, history run 
 
 ## Decided (2026-12-25)
 
-- **Lengths:** 3 wk, 6 wk, 3 mo, 6 mo, 12 mo, 2 yr (21, 42, 91, 182, 365, 730 days).
+- **Lengths:** 24 days, 6 wk, 3 mo, 6 mo, 12 mo, 2 yr (24, 42, 91, 182, 365, 730 days). The shortest was 3 weeks
+  (21 days) until the 8-day floor above.
 - **Scope:** all 49 regions × 26 dates × 6 lengths, after a pilot. Cost: each (region, date, length) needs four tier 1 fits and one tier 2 run. All 49 regions ×
   26 dates × 6 lengths is 7,644 runs, 6× as many as the 2026-12-18 run, each with four tier 1 fits instead of
   one (short windows train much faster, though). A smaller set of regions or dates may be enough; a pilot (one
