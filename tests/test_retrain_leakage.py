@@ -58,3 +58,23 @@ def test_tier2_uses_nothing_from_D():
     assert test.min() == POISON                     # the test rows are D's week, scored only
     _, _, _, ftMin, ftMax = common.scaleDataset(train.copy(), val.copy(), test.copy())
     assert max(ftMax) < POISON
+
+
+def test_windowed_tier2_uses_nothing_from_D_or_before_the_window():
+    from window_split import window_split
+    s = window_split(D, 91)
+    em_idx = pd.date_range("2022-01-01", "2024-01-03 23:00", freq="h", name="UTC time")
+    outside = (em_idx >= D) | (em_idx < s.tier2_train_start)
+    em = pd.DataFrame({"carbon_intensity": np.where(outside, POISON, 400.0)}, index=em_idx)
+    frames = [pd.DataFrame({"w1": 1.0}, index=pd.date_range(day, periods=BLOCK, freq="h", name="datetime"))
+              for day in pd.date_range(s.tier2_train_start, D - pd.Timedelta(days=1), freq="D")]
+    fresh = pd.DataFrame({"w1": 2.0}, index=pd.date_range(D, periods=BLOCK, freq="h", name="datetime"))
+    em_cut, _, num_val, num_test = tier2_inputs(em, pd.concat(frames), fresh, D,
+                                                train_start=s.tier2_train_start, val_days=s.tier2_val)
+
+    buffer_days = (BLOCK - 24) // 24
+    train, val, test, _ = common.splitDataset(em_cut.values, num_test + buffer_days, num_val)
+    assert len(train) == s.tier2_train * 24 and len(val) == s.tier2_val * 24
+    assert train.max() < POISON and val.max() < POISON
+    _, _, _, ftMin, ftMax = common.scaleDataset(train.copy(), val.copy(), test.copy())
+    assert max(ftMax) < POISON
