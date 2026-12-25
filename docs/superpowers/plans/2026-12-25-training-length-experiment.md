@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Run CarbonCast with its whole training window limited to L days before each forecast date D, for
-L in {21, 42, 91, 182, 365, 730}, at the 26 evaluation dates in all 49 regions.
+L in {24, 42, 91, 182, 365, 730}, at the 26 evaluation dates in all 49 regions.
 
 **Architecture:** A pure function turns (D, L) into the split and four tier 1 fits. `run_date.py` gains a
 `--window-days` mode that runs the four fits as four single-period tier 1 configs, concatenates fits 1–3's
@@ -20,15 +20,15 @@ Python 3.10 TF venv (memory: Local TF test env).
 
 ## Global Constraints
 
-- Lengths: 21, 42, 91, 182, 365, 730 days. Dates: the 26 in `scripts/retrain_dates_biweekly.txt`. Regions: the
+- Lengths: 24, 42, 91, 182, 365, 730 days (21 until the 8-day floor below, user's decision 2026-12-25). Dates: the 26 in `scripts/retrain_dates_biweekly.txt`. Regions: the
   49 in `scripts/retrain_regions.txt`.
-- Tier 2 validation V = max(round_half_up(0.2 L), 7). R = L − V. Tier 1 alone A = ⌊R/2⌋. Tier 2 training
+- Tier 2 validation V = max(round_half_up(0.2 L), 8). R = L − V. Tier 1 alone A = ⌊R/2⌋. Tier 2 training
   T = R − A.
 - Tier 1 fits (days 1..L before D, day L = D − 1): fit 1 trains on 1..A and forecasts A+1..A+⌊T/2⌋; fit 2 trains
   on 1..A+⌊T/2⌋ and forecasts the rest of T; fit 3 trains on 1..A+T and forecasts A+T+1..L; fit 4 trains on 1..L
   and forecasts D.
 - Tier 1 validation per fit = max(round_half_up(0.15 × that fit's training days), 3).
-- The window may not start before 2021-01-01 (`TIER1_TRAIN_START`); L may not be below 21.
+- The window may not start before 2021-01-01 (`TIER1_TRAIN_START`); L may not be below 24 (tier 2's training and validation each need 8 days for its concordance practice windows).
 - SPA 2023-11-07, 11-24, 12-04 and 12-18 are left out (user's decision, 2026-12-18).
 - No change to `src/`, the models, losses or concordance tuning. Default behaviour (no `--window-days`) unchanged.
 - MR, image build and every `kubectl apply` or delete need the user's explicit approval (run rules); emails on
