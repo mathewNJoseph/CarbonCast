@@ -77,6 +77,12 @@ def run_date(region, d, inputs_dir, history_path, out_dir, epochs=None, window_d
     final = Path(out_dir) / region / f"{d:%Y%m%d}"
     forecast_file = final / f"{region}_{d:%Y%m%d}_ci_forecast.csv"
     if (final / "done").exists():
+        window_file = final / "window.json"
+        made_with = json.loads(window_file.read_text())["window_days"] if window_file.exists() else None
+        if made_with != window_days:
+            describe = lambda w: "the default training" if w is None else f"a {w}-day window"
+            raise ValueError(f"{final} was finished with {describe(made_with)}, not {describe(window_days)}: "
+                             f"give each window length its own --out")
         return forecast_file
     inputs_dir = Path(inputs_dir).resolve()
     with tempfile.TemporaryDirectory() as work:
