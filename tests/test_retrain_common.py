@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-from make_biweekly_dates import biweekly_dates
+from make_biweekly_dates import biweekly_dates, other_week_dates
 from retrain_common import check_date, dates_for, regions, row_of
 
 
@@ -59,3 +59,30 @@ def test_biweekly_dates():
 
 def test_biweekly_draw_matches_file():
     assert biweekly_dates() == dates_for("biweekly")
+
+
+OTHER_WEEKS = ["01-11", "01-26", "02-05", "02-20", "03-06", "03-25", "04-04", "04-19", "05-04", "05-17", "05-31",
+               "06-13", "06-30", "07-15", "07-28", "08-11", "08-24", "09-06", "09-18", "10-07", "10-19", "11-01",
+               "11-17", "11-27", "12-14", "12-27"]
+
+
+def test_other_week_dates():
+    dates = dates_for("otherweeks")
+    assert [d.strftime("%m-%d") for d in dates] == OTHER_WEEKS
+    for i, d in enumerate(dates):
+        week_start = pd.Timestamp("2023-01-01") + pd.Timedelta(days=7 * (2 * i + 1))
+        assert week_start <= d < week_start + pd.Timedelta(days=7)
+
+
+def test_other_week_draw_matches_file():
+    assert other_week_dates() == dates_for("otherweeks")
+
+
+def test_other_weeks_continue_the_biweekly_draw():
+    # The same seeded stream: draws 27-52 go to the odd weeks, so the 26 biweekly dates are unchanged. The last
+    # draw (2023-12-30) is past the last usable date and is moved back to it.
+    assert biweekly_dates() == dates_for("biweekly")
+    all_dates = sorted(dates_for("biweekly") + dates_for("otherweeks"))
+    assert len(set(all_dates)) == 52
+    weeks = [(d - pd.Timestamp("2023-01-01")).days // 7 for d in all_dates]
+    assert weeks == list(range(52))
