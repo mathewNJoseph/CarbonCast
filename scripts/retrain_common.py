@@ -32,6 +32,8 @@ THIRTY_DATES_FILE = os.path.join(HERE, "retrain_dates_thirty.txt")
 BIWEEKLY_DATES_FILE = os.path.join(HERE, "retrain_dates_biweekly.txt")
 # The 26 dates of the weeks in between (2026-12-28), also written by make_biweekly_dates.py.
 OTHER_WEEKS_DATES_FILE = os.path.join(HERE, "retrain_dates_otherweeks.txt")
+# Both lists together, sorted: one date in every week of 2023 (52), also written by make_biweekly_dates.py.
+ALL_52_DATES_FILE = os.path.join(HERE, "retrain_dates_52.txt")
 REGIONS_FILE = os.path.join(HERE, "retrain_regions.txt")
 
 
@@ -59,7 +61,7 @@ def _read_lines(path):
 
 def dates_for(step: str) -> list[pd.Timestamp]:
     """The forecast dates of a step: "pilot" (1), "five" (5), "thirty" (30, not run) or "biweekly" (26, the
-    evaluation dates) or "otherweeks" (26, one in each week between the biweekly ones)."""
+    evaluation dates) "otherweeks" (26, one in each week between the biweekly ones) or "all52" (both, sorted)."""
     if step == "pilot":
         days = FIVE_DATES[:1]
     elif step == "five":
@@ -70,8 +72,10 @@ def dates_for(step: str) -> list[pd.Timestamp]:
         days = _read_lines(BIWEEKLY_DATES_FILE)
     elif step == "otherweeks":
         days = _read_lines(OTHER_WEEKS_DATES_FILE)
+    elif step == "all52":
+        days = _read_lines(ALL_52_DATES_FILE)
     else:
-        raise ValueError(f"unknown step {step!r}: pilot, five, thirty, biweekly or otherweeks")
+        raise ValueError(f"unknown step {step!r}: pilot, five, thirty, biweekly, otherweeks or all52")
     dates = [pd.Timestamp(d) for d in days]
     for d in dates:
         check_date(d)
