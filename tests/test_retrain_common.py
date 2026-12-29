@@ -86,3 +86,9 @@ def test_other_weeks_continue_the_biweekly_draw():
     assert len(set(all_dates)) == 52
     weeks = [(d - pd.Timestamp("2023-01-01")).days // 7 for d in all_dates]
     assert weeks == list(range(52))
+
+
+def test_all_52_dates_file():
+    # scripts/retrain_dates_52.txt: the biweekly and other-week dates together, sorted, one date per week.
+    assert dates_for("all52") == sorted(dates_for("biweekly") + dates_for("otherweeks"))
+    assert len(dates_for("all52")) == 52
