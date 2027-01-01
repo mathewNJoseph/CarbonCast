@@ -72,6 +72,12 @@ SE. The five-date run used the 42 without PACW and MISO. The data for the 7 adde
 Each region's sources are its LiteCast file's columns. For example, MISO has nuclear and no oil, unlike its
 CarbonCast config. No region uses the grid operator's day-ahead solar and wind forecasts yet.
 
+**Weather in the repos (2027-01-01):** `data/<R>/weather_data/<R>_aggregated_weather_data.csv` in
+CarbonCast-SARIMAX-mat and sarimax_concordance now covers 2021-2023 (1,095 daily 168-hour blocks), copied from
+`inputs/<R>/<R>_weather_forecast.csv`. Its 2022-2023 rows are the earlier 2022-2023 file's (equal to within
+6e-14). `prepare_litecast_data.py` uses it as it is; `--weather2021-root` is needed only for older copies that
+start in 2022.
+
 Notes on the 7 regions added on 2026-12-17:
 - **Weather:** their 2021 weather is from the `weather-data` PVC (`retraining_archive/<R>/2021/`), where ERCO's
   folder is named `ERCOT`. It passed the structure, New-Year and wind checks against the 2022-2023 files (plan Task
@@ -89,7 +95,7 @@ Notes on the 7 regions added on 2026-12-17:
 ## Running
 
 ```
-python scripts/prepare_litecast_data.py --litecast-root ... --weather2021-root ... --weather2223-root ... --out-root inputs
+python scripts/prepare_litecast_data.py --litecast-root ... --weather2223-root ... --out-root inputs
 python scripts/run_history.py REGION --inputs inputs --out out
 python scripts/run_date.py REGION 2023-05-12 --inputs inputs --history out/REGION/history/REGION_168hr_forecasts_DA.csv --out out
 # H1/H2 2023, in a folder with data/REGION/ staged from inputs/REGION/REGION_direct_emissions.csv and the history:

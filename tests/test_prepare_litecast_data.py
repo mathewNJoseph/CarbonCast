@@ -103,6 +103,36 @@ def test_join_rejects_a_missing_day():
         join_weather(w, weather("2022-01-01", 730))
 
 
+def test_join_uses_a_file_that_already_covers_2021():
+    # Since 2027-01-01 the repo's <R>_aggregated_weather_data.csv holds 2021-2023, so no separate 2021 file is needed.
+    joined = join_weather(None, weather("2021-01-01", 1095))
+    assert len(joined) == 183960
+    starts = pd.to_datetime(joined["datetime"].iloc[::168]).reset_index(drop=True)
+    assert (starts == pd.date_range("2021-01-01", periods=1095, freq="D")).all()
+
+
+def test_join_checks_a_file_that_already_covers_2021():
+    w = weather("2021-01-01", 1095).drop(index=range(168 * 400, 168 * 401)).reset_index(drop=True)
+    with pytest.raises(ValueError, match="2022-02-05"):
+        join_weather(None, w)
+
+
+def test_join_needs_2021_when_the_file_starts_in_2022():
+    with pytest.raises(ValueError, match="2021"):
+        join_weather(None, weather("2022-01-01", 730))
+
+
+def test_prepare_region_without_a_2021_root(tmp_path):
+    lite, w23, out = (tmp_path / d for d in ("lite", "w23", "out"))
+    (lite / "AECI" / "mathew_recalculated").mkdir(parents=True)
+    litecast_file(lite / "AECI" / "mathew_recalculated" / "AECI_recalculated_2022_2023.csv")
+    (w23 / "AECI" / "weather_data").mkdir(parents=True)
+    weather("2021-01-01", 1095).to_csv(w23 / "AECI" / "weather_data" / "AECI_aggregated_weather_data.csv",
+                                       index=False)
+    folder = prepare_region("AECI", lite, None, w23, out)
+    assert len(pd.read_csv(folder / "AECI_weather_forecast.csv")) == 183960
+
+
 def test_prepare_region_writes_four_files(tmp_path):
     lite, w21, w23, out = (tmp_path / d for d in ("lite", "w21", "w23", "out"))
     (lite / "AECI" / "mathew_recalculated").mkdir(parents=True)
