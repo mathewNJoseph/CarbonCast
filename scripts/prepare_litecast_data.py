@@ -1,13 +1,15 @@
 """Prepare LiteCast's data for CarbonCast's per-date retraining, one folder per region.
 
     python scripts/prepare_litecast_data.py --litecast-root ../CarbonCast-SARIMAX-mat/data \
-        --weather2021-root <2021 weather> --weather2223-root ../CarbonCast-SARIMAX-mat/data --out-root prepared [R ...]
+        --weather2223-root ../CarbonCast-SARIMAX-mat/data --out-root prepared [R ...]
 
 Reads, per region R:
 - <litecast-root>/<R>/mathew_recalculated/<R>_recalculated_2022_2023.csv: LiteCast's hourly carbon intensity and
   generation by source, 2019-01-01 to 2024-01-03 23:00 despite the name;
-- <weather2021-root>/<R>/2021/<R>_aggregated_weather_data.csv: 2021's weather (the weather-data PVC's layout);
-- <weather2223-root>/<R>/weather_data/<R>_aggregated_weather_data.csv: 2022-2023's weather.
+- <weather2223-root>/<R>/weather_data/<R>_aggregated_weather_data.csv: the weather. Since 2027-01-01 this file
+  covers 2021-2023 and is used as it is;
+- only if that file starts in 2022 (the older copies), <weather2021-root>/<R>/2021/<R>_aggregated_weather_data.csv:
+  2021's weather (the weather-data PVC's layout), put in front of it.
 
 Writes <out-root>/<R>/: <R>_source_prod_clean.csv (tier 1's input: UTC time and one column per source),
 <R>_direct_emissions.csv (tier 2's target and the actuals: LiteCast's carbon_intensity and sources),
@@ -76,7 +78,13 @@ def _check_blocks(w, first_day, n_days, what):
 
 
 def join_weather(w2021, w2022_23):
-    """2021's 365 daily blocks followed by 2022-2023's 730, checked block by block."""
+    """2021's 365 daily blocks followed by 2022-2023's 730, checked block by block. If w2022_23 already starts on
+    2021-01-01 it must hold all 1,095 blocks and is returned as it is; w2021 is then not needed (may be None)."""
+    if pd.Timestamp(w2022_23["datetime"].iloc[0]) == WEATHER_FIRST_DAY:
+        _check_blocks(w2022_23, WEATHER_FIRST_DAY, 1095, "2021-2023 weather")
+        return w2022_23.reset_index(drop=True)
+    if w2021 is None:
+        raise ValueError("the weather file starts in 2022, so 2021's weather (--weather2021-root) is needed")
     _check_blocks(w2021, WEATHER_FIRST_DAY, 365, "2021 weather")
     _check_blocks(w2022_23, pd.Timestamp("2022-01-01"), 730, "2022-2023 weather")
     return pd.concat([w2021, w2022_23], ignore_index=True)
@@ -86,8 +94,10 @@ def prepare_region(region, litecast_root, weather2021_root, weather2223_root, ou
     """Write the region's four files under out_root/region and return that folder."""
     production, emissions, sources = split_litecast(
         Path(litecast_root) / region / "mathew_recalculated" / f"{region}_recalculated_2022_2023.csv")
-    w21 = pd.read_csv(Path(weather2021_root) / region / "2021" / f"{region}_aggregated_weather_data.csv")
     w23 = pd.read_csv(Path(weather2223_root) / region / "weather_data" / f"{region}_aggregated_weather_data.csv")
+    w21 = None
+    if weather2021_root is not None and pd.Timestamp(w23["datetime"].iloc[0]) != WEATHER_FIRST_DAY:
+        w21 = pd.read_csv(Path(weather2021_root) / region / "2021" / f"{region}_aggregated_weather_data.csv")
     weather = join_weather(w21, w23)
     folder = Path(out_root) / region
     folder.mkdir(parents=True, exist_ok=True)
@@ -101,7 +111,7 @@ def prepare_region(region, litecast_root, weather2021_root, weather2223_root, ou
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--litecast-root", required=True)
-    parser.add_argument("--weather2021-root", required=True)
+    parser.add_argument("--weather2021-root", help="only needed when the weather files start in 2022")
     parser.add_argument("--weather2223-root", required=True)
     parser.add_argument("--out-root", required=True)
     parser.add_argument("regions", nargs="*", help="default: all 49")
